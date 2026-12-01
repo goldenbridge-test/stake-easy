@@ -18,9 +18,7 @@ typedef FakeHandler = http.Response Function(http.Request request);
 /// pour vérifier les corps envoyés.
 class FakeBackend {
   FakeBackend({bool loggedIn = true})
-    : storage = loggedIn
-          ? MemoryTokenStorage(access: 'A', refresh: 'R')
-          : MemoryTokenStorage() {
+    : storage = loggedIn ? MemoryTokenStorage(access: 'A', refresh: 'R') : MemoryTokenStorage() {
     on('GET', '/accounts/me/', fixtureUser);
   }
 
@@ -41,8 +39,7 @@ class FakeBackend {
       if (r.method == method && _path(r) == path) r,
   ];
 
-  static String _path(http.Request r) =>
-      r.url.path.replaceFirst(RegExp(r'^/api'), '');
+  static String _path(http.Request r) => r.url.path.replaceFirst(RegExp(r'^/api'), '');
 
   late final MockClient client = MockClient((request) async {
     requests.add(request);
@@ -78,7 +75,7 @@ Future<void> pumpWithBackend(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [...backend.overrides, ...overrides],
-      child: MaterialApp(theme: AppTheme.lightTheme, home: child),
+      child: MaterialApp(theme: AppTheme.darkTheme, home: child),
     ),
   );
 }
@@ -247,32 +244,37 @@ Map<String, Object?> fixtureBacktest({required int id, required String status}) 
   'error': '',
   'created_at': '2026-11-19T10:00:00Z',
   'completed_at': status == 'completed' ? '2026-11-19T10:01:00Z' : null,
-  'results': status != 'completed'
-      ? null
-      : {
-          'candles_analyzed': 2150,
-          'total_buys': 12,
-          'total_sells': 6,
-          'realized_pnl': 640.5,
-          'realized_pnl_pct': 64.05,
-          'unrealized_pnl': 120.2,
-          'unrealized_pnl_pct': 12.02,
-          'total_pnl': 760.7,
-          'total_pnl_pct': 76.07,
-          'open_positions': 2,
-          'closed_positions': 6,
-          'invested_in_open': 400,
-          'win_rate_pct': 83.3,
-          'win_rate_sample_size': 6,
-          'max_drawdown_pct': 21.4,
-          'sharpe_ratio': 1.1,
-          'equity_curve': [1000, 1100, 1350, 1760.7],
-          'equity_dates': ['2020-01-01', '2021-01-01', '2023-01-01', '2026-11-01'],
-          'cagr': {'performance_totale_pct': 76.07, 'moyenne_annualisee_pct': 11.2, 'cagr_pct': 8.6},
-          'nb_years': 6.8,
-          'final_capital': 1760.7,
-          'risk_free_rate': 0.04,
-        },
+  'results':
+      status != 'completed'
+          ? null
+          : {
+            'candles_analyzed': 2150,
+            'total_buys': 12,
+            'total_sells': 6,
+            'realized_pnl': 640.5,
+            'realized_pnl_pct': 64.05,
+            'unrealized_pnl': 120.2,
+            'unrealized_pnl_pct': 12.02,
+            'total_pnl': 760.7,
+            'total_pnl_pct': 76.07,
+            'open_positions': 2,
+            'closed_positions': 6,
+            'invested_in_open': 400,
+            'win_rate_pct': 83.3,
+            'win_rate_sample_size': 6,
+            'max_drawdown_pct': 21.4,
+            'sharpe_ratio': 1.1,
+            'equity_curve': [1000, 1100, 1350, 1760.7],
+            'equity_dates': ['2020-01-01', '2021-01-01', '2023-01-01', '2026-11-01'],
+            'cagr': {
+              'performance_totale_pct': 76.07,
+              'moyenne_annualisee_pct': 11.2,
+              'cagr_pct': 8.6,
+            },
+            'nb_years': 6.8,
+            'final_capital': 1760.7,
+            'risk_free_rate': 0.04,
+          },
 };
 
 /// Backend d'un utilisateur avec positions, trades, performance et graphique.
@@ -291,5 +293,219 @@ FakeBackend fullBackend() {
       '/execution/chart-data/',
       (r) => jsonResponse(fixtureChart(r.url.queryParameters['symbol'] ?? 'BTC/USDT')),
     );
+  addSocialRoutes(backend);
   return backend;
+}
+
+// --- Réseau social -----------------------------------------------------------
+
+Map<String, dynamic> socialAuthor(
+  int id,
+  String username, {
+  String first = '',
+  String last = '',
+  int followers = 0,
+  bool followed = false,
+}) => {
+  'id': id,
+  'username': username,
+  'first_name': first,
+  'last_name': last,
+  'followers_count': followers,
+  'following_count': 3,
+  'is_followed': followed,
+};
+
+final camilleAuthor = socialAuthor(21, 'camille', first: 'Camille', last: 'Roux', followers: 79400);
+final leaAuthor = socialAuthor(22, 'lea', first: 'Léa', last: 'Marchand', followed: true);
+final meAuthor = socialAuthor(7, 'mouhsine', first: 'Mouhsine', last: 'Golden');
+
+Map<String, dynamic> socialPost(
+  int id,
+  Map<String, dynamic> author,
+  String content, {
+  int likes = 0,
+  bool liked = false,
+  int comments = 0,
+  bool bookmarked = false,
+  Map<String, dynamic>? repostOf,
+}) => {
+  'id': id,
+  'author': author,
+  'content': content,
+  'repost_of': repostOf?['id'],
+  'repost_of_post': repostOf,
+  'images': const [],
+  'created_at': '2026-11-30T09:00:00Z',
+  'likes_count': likes,
+  'bookmarks_count': bookmarked ? 1 : 0,
+  'comments_count': comments,
+  'reposts_count': 0,
+  'is_liked': liked,
+  'is_bookmarked': bookmarked,
+  'is_reposted': false,
+};
+
+Map<String, dynamic> socialComment(
+  int id,
+  int post,
+  String content, {
+  int? parent,
+  int replies = 0,
+}) => {
+  'id': id,
+  'post': post,
+  'author': leaAuthor,
+  'parent': parent,
+  'content': content,
+  'created_at': '2026-11-30T10:00:00Z',
+  'updated_at': '2026-11-30T10:00:00Z',
+  'replies_count': replies,
+};
+
+/// Fil « Pour vous » (2 pages par curseur), abonnements, détail, J'aime,
+/// enregistrement, commentaires, profil, abonnement, publication et
+/// notifications ; les compteurs suivent les appels.
+void addSocialRoutes(FakeBackend backend) {
+  var liked = false;
+  var bookmarked = false;
+  var followed = false;
+  final comments = [
+    socialComment(301, 101, 'Stop à 171 \$ pour une entrée à 182 \$ ?', replies: 1),
+    socialComment(302, 101, 'Merci pour le partage.'),
+    socialComment(303, 101, 'Et si la clôture casse 186 ?'),
+  ];
+  Map<String, dynamic> camillePost() => socialPost(
+    101,
+    camilleAuthor,
+    'Entrée partielle sur \$SOL après le retest des 182 \$. Stop sous 171 \$.',
+    likes: 287 + (liked ? 1 : 0),
+    liked: liked,
+    comments: comments.length + 1,
+    bookmarked: bookmarked,
+  );
+  final leaPost = socialPost(102, leaAuthor, 'Les réserves de \$BTC sur les exchanges baissent.');
+  final repost = socialPost(
+    103,
+    meAuthor,
+    '',
+    repostOf: {
+      'id': 104,
+      'author': camilleAuthor,
+      'content': 'Zone de support validée sur \$ETH.',
+      'created_at': '2026-11-30T08:00:00Z',
+      'repost_of': null,
+    },
+  );
+  backend
+    ..handle('GET', '/social/posts/feed/', (r) {
+      final second = r.url.queryParameters['cursor'] == 'c2';
+      return jsonResponse({
+        'next': second ? null : 'c2',
+        'previous': null,
+        'results': second ? [repost] : [camillePost(), leaPost],
+      });
+    })
+    ..handle(
+      'GET',
+      '/social/posts/following/',
+      (_) => jsonResponse({
+        'count': 1,
+        'next': null,
+        'previous': null,
+        'results': [leaPost],
+      }),
+    )
+    ..handle('GET', '/social/posts/101/', (_) => jsonResponse(camillePost()))
+    ..handle('POST', '/social/posts/101/like/', (_) {
+      liked = true;
+      return jsonResponse(camillePost());
+    })
+    ..handle('POST', '/social/posts/101/unlike/', (_) {
+      liked = false;
+      return jsonResponse(camillePost());
+    })
+    ..handle('POST', '/social/posts/101/bookmark/', (_) {
+      bookmarked = true;
+      return jsonResponse(camillePost());
+    })
+    ..on('POST', '/social/posts/101/impression/', {'status': 'ok', 'post_id': 101})
+    ..on('POST', '/social/posts/102/hide/', {'status': 'hidden', 'post_id': 102})
+    ..handle('GET', '/social/posts/101/comments/', (r) {
+      final parent = r.url.queryParameters['parent'];
+      final items =
+          parent == '301'
+              ? [socialComment(304, 101, 'Plutôt 170 pour garder de la marge.', parent: 301)]
+              : comments;
+      return jsonResponse({
+        'count': items.length,
+        'next': null,
+        'previous': null,
+        'results': items,
+      });
+    })
+    ..handle('POST', '/social/posts/101/comment/', (r) {
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      final created = {
+        ...socialComment(310, 101, body['content'] as String, parent: body['parent'] as int?),
+        'author': meAuthor,
+      };
+      comments.add(created);
+      return jsonResponse(created, 201);
+    })
+    ..handle('POST', '/social/posts/', (r) {
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      return jsonResponse(socialPost(200, meAuthor, body['content'] as String), 201);
+    })
+    ..handle(
+      'GET',
+      '/social/users/21/profile/',
+      (_) => jsonResponse({
+        ...camilleAuthor,
+        'is_followed': followed,
+        'followers_count': 79400 + (followed ? 1 : 0),
+        'is_blocked': false,
+        'is_muted': false,
+        'posts_count': 1,
+        'recent_posts': const [],
+      }),
+    )
+    ..handle(
+      'GET',
+      '/social/posts/',
+      (_) => jsonResponse({
+        'count': 1,
+        'next': null,
+        'previous': null,
+        'results': [camillePost()],
+      }),
+    )
+    ..handle('POST', '/social/users/21/follow/', (_) {
+      followed = true;
+      return jsonResponse({'status': 'following', 'user_id': 21, 'created': true});
+    })
+    ..handle('DELETE', '/social/users/21/follow/', (_) {
+      followed = false;
+      return jsonResponse({'status': 'unfollowed', 'user_id': 21});
+    })
+    ..on('GET', '/notifications/unread-count/', {'unread_count': 2})
+    ..on('GET', '/notifications/', {
+      'count': 2,
+      'next': null,
+      'previous': null,
+      'results': [
+        {
+          'id': 1,
+          'message': 'lea liked your post.',
+          'created_at': '2026-11-30T10:00:00Z',
+          'read': false,
+        },
+        {
+          'id': 2,
+          'message': 'camille commented on your post.',
+          'created_at': '2026-11-30T09:00:00Z',
+          'read': false,
+        },
+      ],
+    });
 }

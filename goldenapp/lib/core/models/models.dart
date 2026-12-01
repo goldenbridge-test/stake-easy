@@ -10,6 +10,7 @@ export 'exchange_connection.dart';
 export 'performance.dart';
 export 'portfolio_simulation.dart';
 export 'position.dart';
+export 'social.dart';
 export 'strategy_config.dart';
 export 'trade.dart';
 export 'user.dart';
