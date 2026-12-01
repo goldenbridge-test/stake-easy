@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../app_theme.dart';
 
@@ -18,19 +17,16 @@ class LoadingView extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(
-              width: 36,
-              height: 36,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                color: AppColors.primaryBlue,
-              ),
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
             ),
             if (message != null) ...[
               const SizedBox(height: 16),
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.openSans(color: AppColors.mutedText),
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ],
@@ -40,12 +36,11 @@ class LoadingView extends StatelessWidget {
   }
 }
 
-/// Bloc illustré commun à l'erreur et au vide.
+/// Bloc commun à l'erreur et au vide : pictogramme au trait, titre, message, action.
 class _StateMessage extends StatelessWidget {
   const _StateMessage({
     required this.icon,
     required this.iconColor,
-    required this.iconBackground,
     required this.title,
     this.message,
     this.action,
@@ -53,13 +48,14 @@ class _StateMessage extends StatelessWidget {
 
   final IconData icon;
   final Color iconColor;
-  final Color iconBackground;
   final String title;
   final String? message;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = Theme.of(context).textTheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
@@ -67,38 +63,18 @@ class _StateMessage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: iconBackground,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 40, color: iconColor),
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(color: p.surface2, shape: BoxShape.circle),
+              child: Icon(icon, size: 28, color: iconColor),
             ),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.montserrat(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: AppColors.darkGrey,
-              ),
-            ),
+            const SizedBox(height: 16),
+            Text(title, textAlign: TextAlign.center, style: text.titleMedium),
             if (message != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                message!,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.openSans(
-                  color: AppColors.mutedText,
-                  height: 1.5,
-                ),
-              ),
+              const SizedBox(height: 6),
+              Text(message!, textAlign: TextAlign.center, style: text.bodySmall),
             ],
-            if (action != null) ...[
-              const SizedBox(height: 24),
-              action!,
-            ],
+            if (action != null) ...[const SizedBox(height: 20), action!],
           ],
         ),
       ),
@@ -123,25 +99,25 @@ class ErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     return _StateMessage(
       icon: Icons.cloud_off_rounded,
-      iconColor: AppColors.danger,
-      iconBackground: AppColors.danger.withValues(alpha: 0.08),
+      iconColor: context.palette.down,
       title: title,
       message: message,
-      action: onRetry == null
-          ? null
-          : SizedBox(
-              width: 200,
-              child: ElevatedButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Réessayer'),
+      action:
+          onRetry == null
+              ? null
+              : SizedBox(
+                width: 200,
+                child: ElevatedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  label: const Text('Réessayer'),
+                ),
               ),
-            ),
     );
   }
 }
 
-/// État vide : icône + message, action facultative.
+/// État vide : pictogramme + message, action facultative.
 class EmptyView extends StatelessWidget {
   const EmptyView({
     super.key,
@@ -162,19 +138,16 @@ class EmptyView extends StatelessWidget {
   Widget build(BuildContext context) {
     return _StateMessage(
       icon: icon,
-      iconColor: AppColors.gold,
-      iconBackground: AppColors.gold.withValues(alpha: 0.12),
+      iconColor: context.palette.accent,
       title: title ?? message,
       message: title == null ? null : message,
-      action: actionLabel == null || onAction == null
-          ? null
-          : SizedBox(
-              width: 220,
-              child: ElevatedButton(
-                onPressed: onAction,
-                child: Text(actionLabel!),
+      action:
+          actionLabel == null || onAction == null
+              ? null
+              : SizedBox(
+                width: 220,
+                child: ElevatedButton(onPressed: onAction, child: Text(actionLabel!)),
               ),
-            ),
     );
   }
 }

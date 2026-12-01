@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
+import 'skeleton.dart';
 import 'state_views.dart';
 
 /// Message affichable pour une erreur de chargement.
@@ -58,7 +59,7 @@ class AsyncValueView<T> extends StatelessWidget {
       );
     }
     if (!v.hasValue || v.hasError) {
-      return LoadingView(message: loadingMessage);
+      return ListSkeleton(label: loadingMessage);
     }
     final data = v.requireValue;
     if (isEmpty?.call(data) ?? false) {

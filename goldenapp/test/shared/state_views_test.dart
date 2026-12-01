@@ -46,7 +46,7 @@ void main() {
       (ref) => Future.delayed(const Duration(milliseconds: 100), () => 'Bonjour'),
     );
     await pumpApp(tester, ProviderScope(child: _Probe(provider)));
-    expect(find.byType(LoadingView), findsOneWidget);
+    expect(find.byType(ListSkeleton), findsOneWidget);
     await settle(tester);
     expect(find.text('Bonjour'), findsOneWidget);
   });

@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../../app_theme.dart';
-
-/// Titre de section (Montserrat) avec lien d'action optionnel à droite.
+/// Titre de section avec lien d'action optionnel à droite.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
@@ -20,8 +17,9 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -29,26 +27,15 @@ class SectionHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: GoogleFonts.montserrat(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primaryBlue,
-                  ),
-                ),
+                Text(title, style: text.titleMedium?.copyWith(fontSize: 16)),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle!,
-                    style: GoogleFonts.openSans(fontSize: 13, color: AppColors.mutedText),
-                  ),
+                  Text(subtitle!, style: text.bodySmall),
                 ],
               ],
             ),
           ),
-          if (actionLabel != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          if (actionLabel != null) TextButton(onPressed: onAction, child: Text(actionLabel!)),
         ],
       ),
     );

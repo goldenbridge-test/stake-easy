@@ -8,11 +8,10 @@ import '../../app_theme.dart';
 
 /// Bande horizontale à surligner (zone de support, fourchette…).
 class ChartBand {
-  const ChartBand({required this.low, required this.high, this.color = AppColors.gold});
+  const ChartBand({required this.low, required this.high});
 
   final double low;
   final double high;
-  final Color color;
 }
 
 /// Courbe à aire dégradée (prix de clôture, courbe de capital…).
@@ -26,7 +25,7 @@ class LineAreaChart extends StatelessWidget {
     required this.labels,
     required this.formatValue,
     this.bands = const [],
-    this.color = AppColors.secondaryBlue,
+    this.color,
     this.height = 220,
     this.baseline,
   });
@@ -35,7 +34,9 @@ class LineAreaChart extends StatelessWidget {
   final List<String> labels;
   final String Function(double value) formatValue;
   final List<ChartBand> bands;
-  final Color color;
+
+  /// Bleu des liens du thème par défaut.
+  final Color? color;
   final double height;
 
   /// Ligne de référence horizontale (ex. capital initial).
@@ -43,13 +44,15 @@ class LineAreaChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = context.palette;
+    final color = this.color ?? p.link;
     if (values.length < 2) {
       return SizedBox(
         height: height,
         child: Center(
           child: Text(
             'Pas assez de données pour tracer la courbe.',
-            style: GoogleFonts.openSans(color: AppColors.mutedText),
+            style: GoogleFonts.ibmPlexSans(color: p.textMuted),
           ),
         ),
       );
@@ -66,7 +69,7 @@ class LineAreaChart extends StatelessWidget {
     maxY += pad;
     final step = math.max(1.0, (values.length / 4).ceilToDouble());
 
-    final axisStyle = GoogleFonts.openSans(fontSize: 10, color: AppColors.mutedText);
+    final axisStyle = GoogleFonts.ibmPlexSans(fontSize: 10, color: p.textMuted);
 
     return SizedBox(
       height: height,
@@ -80,11 +83,8 @@ class LineAreaChart extends StatelessWidget {
             show: true,
             drawVerticalLine: false,
             horizontalInterval: (maxY - minY) / 4,
-            getDrawingHorizontalLine: (_) => const FlLine(
-              color: AppColors.border,
-              strokeWidth: 1,
-              dashArray: [4, 4],
-            ),
+            getDrawingHorizontalLine:
+                (_) => FlLine(color: p.hairline, strokeWidth: 1, dashArray: const [4, 4]),
           ),
           borderData: FlBorderData(show: false),
           rangeAnnotations: RangeAnnotations(
@@ -94,7 +94,8 @@ class LineAreaChart extends StatelessWidget {
                   HorizontalRangeAnnotation(
                     y1: math.max(b.low, minY),
                     y2: math.min(b.high, maxY),
-                    color: b.color.withValues(alpha: 0.18),
+                    // Zone neutre : l'or reste réservé à l'action et à la sélection.
+                    color: p.text.withValues(alpha: 0.07),
                   ),
             ],
           ),
@@ -103,7 +104,7 @@ class LineAreaChart extends StatelessWidget {
               if (baseline != null)
                 HorizontalLine(
                   y: baseline!,
-                  color: AppColors.mutedText.withValues(alpha: 0.6),
+                  color: p.textMuted.withValues(alpha: 0.6),
                   strokeWidth: 1,
                   dashArray: [6, 4],
                 ),
@@ -151,34 +152,33 @@ class LineAreaChart extends StatelessWidget {
           ),
           lineTouchData: LineTouchData(
             touchTooltipData: LineTouchTooltipData(
-              getTooltipColor: (_) => AppColors.darkGrey,
+              getTooltipColor: (_) => p.surface2,
               tooltipRoundedRadius: 10,
               fitInsideHorizontally: true,
               fitInsideVertically: true,
-              getTooltipItems: (spots) => [
-                for (final s in spots)
-                  LineTooltipItem(
-                    '${formatValue(s.y)}\n',
-                    GoogleFonts.openSans(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                    children: [
-                      TextSpan(
-                        text: s.spotIndex < labels.length ? labels[s.spotIndex] : '',
-                        style: GoogleFonts.openSans(color: Colors.white70, fontSize: 11),
+              getTooltipItems:
+                  (spots) => [
+                    for (final s in spots)
+                      LineTooltipItem(
+                        '${formatValue(s.y)}\n',
+                        GoogleFonts.ibmPlexSans(
+                          color: p.text,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                        ),
+                        children: [
+                          TextSpan(
+                            text: s.spotIndex < labels.length ? labels[s.spotIndex] : '',
+                            style: GoogleFonts.ibmPlexSans(color: p.textMuted, fontSize: 11),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-              ],
+                  ],
             ),
           ),
           lineBarsData: [
             LineChartBarData(
-              spots: [
-                for (var i = 0; i < values.length; i++) FlSpot(i.toDouble(), values[i]),
-              ],
+              spots: [for (var i = 0; i < values.length; i++) FlSpot(i.toDouble(), values[i])],
               isCurved: true,
               curveSmoothness: 0.2,
               preventCurveOverShooting: true,
