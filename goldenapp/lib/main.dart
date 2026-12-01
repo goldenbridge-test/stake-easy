@@ -5,20 +5,25 @@ import 'app_theme.dart';
 import 'core/providers/auth_providers.dart';
 import 'features/auth/onboarding_screen.dart';
 import 'main_navigation.dart';
+import 'shared/providers/theme_mode_provider.dart';
 
 void main() {
   runApp(const ProviderScope(child: MyApp()));
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
       title: 'GoldenBridge',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      // Sombre par défaut (usage type : consultation des marchés, souvent le soir) ;
+      // clair ou réglage de l'appareil au choix dans Profil > Thème.
+      themeMode: ref.watch(themeModeProvider),
       home: const AuthGate(),
     );
   }
@@ -37,10 +42,8 @@ class AuthGate extends ConsumerWidget {
   final WidgetBuilder authenticated;
   final WidgetBuilder unauthenticated;
 
-  static Widget _defaultAuthenticated(BuildContext context) =>
-      const MainNavigation();
-  static Widget _defaultUnauthenticated(BuildContext context) =>
-      const OnboardingScreen();
+  static Widget _defaultAuthenticated(BuildContext context) => const MainNavigation();
+  static Widget _defaultUnauthenticated(BuildContext context) => const OnboardingScreen();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,8 +60,7 @@ class AuthGate extends ConsumerWidget {
       skipLoadingOnRefresh: false,
       loading: () => const _SplashScreen(),
       error: (_, __) => unauthenticated(context),
-      data: (user) =>
-          user != null ? authenticated(context) : unauthenticated(context),
+      data: (user) => user != null ? authenticated(context) : unauthenticated(context),
     );
   }
 }
@@ -69,11 +71,8 @@ class _SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(gradient: AppColors.futuristicGradient),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.gold),
-        ),
+      body: Center(
+        child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5)),
       ),
     );
   }
