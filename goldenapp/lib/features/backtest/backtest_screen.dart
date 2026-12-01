@@ -92,7 +92,9 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
       _runError = null;
     });
     try {
-      final bt = await ref.read(executionServiceProvider).createBacktest(
+      final bt = await ref
+          .read(executionServiceProvider)
+          .createBacktest(
             symbol: _symbol,
             capital: _parse(_capital.text)!,
             startDate: _startDate,
@@ -113,7 +115,7 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Backtest')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         children: [
           const SectionHeader(
             title: 'Simuler la stratégie',
@@ -138,7 +140,12 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
                     children: [
                       for (var i = 0; i < list.length; i++) ...[
                         if (i > 0)
-                          const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
+                          Divider(
+                            height: 1,
+                            indent: 16,
+                            endIndent: 16,
+                            color: context.palette.hairline,
+                          ),
                         _HistoryTile(
                           backtest: list[i],
                           selected: list[i].id == _current?.id,
@@ -168,7 +175,8 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
                 prefixIcon: Icon(Icons.currency_bitcoin_rounded),
               ),
               items: [
-                for (final s in ExecutionService.availableSymbols) DropdownMenuItem(value: s, child: Text(s)),
+                for (final s in ExecutionService.availableSymbols)
+                  DropdownMenuItem(value: s, child: Text(s)),
               ],
               onChanged: (s) => setState(() => _symbol = s ?? _symbol),
             ),
@@ -196,7 +204,7 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
                   labelText: 'Date de début',
                   prefixIcon: Icon(Icons.event_outlined),
                 ),
-                child: Text(formatDate(_startDate), style: GoogleFonts.openSans(fontSize: 16)),
+                child: Text(formatDate(_startDate), style: GoogleFonts.ibmPlexSans(fontSize: 16)),
               ),
             ),
             const SizedBox(height: 12),
@@ -220,10 +228,13 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
               onPressed: _running ? null : _run,
               icon:
                   _running
-                      ? const SizedBox(
+                      ? SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.primaryBlue),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: context.palette.onAccent,
+                        ),
                       )
                       : const Icon(Icons.play_arrow_rounded),
               label: Text(_running ? 'Calcul en cours…' : 'Lancer le backtest'),
@@ -268,7 +279,8 @@ class _BacktestScreenState extends ConsumerState<BacktestScreen> {
     if (bt.isPending) {
       return AppCard(
         child: LoadingView(
-          message: 'Backtest ${bt.symbol} : ${bt.statusLabel.toLowerCase()}…\n'
+          message:
+              'Backtest ${bt.symbol} : ${bt.statusLabel.toLowerCase()}…\n'
               'Analyse de l\'historique, cela peut prendre une minute.',
         ),
       );
@@ -292,11 +304,12 @@ class _HistoryTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  Color get _statusColor => backtest.isCompleted
-      ? AppColors.success
-      : backtest.isFailed
-          ? AppColors.danger
-          : AppColors.warning;
+  Color _statusColor(AppPalette p) =>
+      backtest.isCompleted
+          ? p.up
+          : backtest.isFailed
+          ? p.down
+          : p.warning;
 
   @override
   Widget build(BuildContext context) {
@@ -304,20 +317,20 @@ class _HistoryTile extends StatelessWidget {
     return ListTile(
       onTap: onTap,
       selected: selected,
-      selectedTileColor: AppColors.gold.withValues(alpha: 0.08),
+      selectedTileColor: context.palette.accent.withValues(alpha: 0.08),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       title: Text(
         '${backtest.symbol} · ${formatUsd(backtest.capital)}',
-        style: GoogleFonts.openSans(fontWeight: FontWeight.w700, color: AppColors.darkGrey),
+        style: GoogleFonts.ibmPlexSans(fontWeight: FontWeight.w500, color: context.palette.text),
       ),
       subtitle: Text(
         'Depuis le ${formatDate(backtest.startDate)} · lancé le ${formatDate(backtest.createdAt)}',
-        style: GoogleFonts.openSans(fontSize: 12, color: AppColors.mutedText),
+        style: GoogleFonts.ibmPlexSans(fontSize: 12, color: context.palette.textMuted),
       ),
       trailing:
           r != null
               ? PnlText(r.totalPnlPct, percent: true)
-              : StatusBadge(label: backtest.statusLabel, color: _statusColor),
+              : StatusBadge(label: backtest.statusLabel, color: _statusColor(context.palette)),
     );
   }
 }

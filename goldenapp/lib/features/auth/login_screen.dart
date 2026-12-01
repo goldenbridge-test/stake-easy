@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/providers/auth_providers.dart';
+import '../../app_theme.dart';
 import 'signup_screen.dart';
 import 'wallet_connection_screen.dart';
 import 'widgets/form_error_banner.dart';
@@ -71,7 +72,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Connectez-vous pour continuer',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.grey),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: context.palette.textMuted),
                 ),
                 const SizedBox(height: 40),
                 TextFormField(
@@ -80,7 +83,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.username],
                   validator:
-                      (v) => (v == null || v.trim().isEmpty) ? 'Saisissez votre nom d\'utilisateur' : null,
+                      (v) =>
+                          (v == null || v.trim().isEmpty)
+                              ? 'Saisissez votre nom d\'utilisateur'
+                              : null,
                   decoration: const InputDecoration(
                     hintText: 'Nom d\'utilisateur',
                     prefixIcon: Icon(Icons.person_outline),
@@ -93,14 +99,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   textInputAction: TextInputAction.done,
                   autofillHints: const [AutofillHints.password],
                   onFieldSubmitted: (_) => _isLoading ? null : _handleLogin(),
-                  validator: (v) => (v == null || v.isEmpty) ? 'Saisissez votre mot de passe' : null,
+                  validator:
+                      (v) => (v == null || v.isEmpty) ? 'Saisissez votre mot de passe' : null,
                   decoration: InputDecoration(
                     hintText: 'Mot de passe',
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       tooltip: _obscurePassword ? 'Afficher' : 'Masquer',
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                        _obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
                       ),
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
@@ -133,7 +142,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     const Expanded(child: Divider()),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text('OU', style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+                      child: Text(
+                        'OU',
+                        style: TextStyle(color: context.palette.textMuted, fontSize: 12),
+                      ),
                     ),
                     const Expanded(child: Divider()),
                   ],
@@ -146,6 +158,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       MaterialPageRoute(builder: (context) => const WalletConnectionScreen()),
                     );
                   },
+                  // Action secondaire : tonale, l'or reste réservé à « Se connecter ».
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: context.palette.surface2,
+                    foregroundColor: context.palette.text,
+                  ),
                   icon: const Icon(Icons.account_balance_wallet_outlined),
                   label: const Text('Utiliser un Wallet'),
                 ),
@@ -162,7 +179,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           MaterialPageRoute(builder: (context) => const SignupScreen()),
                         );
                       },
-                      child: const Text('S\'inscrire', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: const Text(
+                        'S\'inscrire',
+                        style: TextStyle(fontWeight: FontWeight.w500),
+                      ),
                     ),
                   ],
                 ),

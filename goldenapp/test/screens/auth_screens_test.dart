@@ -20,7 +20,7 @@ Future<void> _pumpOverGate(WidgetTester tester, FakeBackend backend, Widget scre
     ProviderScope(
       overrides: backend.overrides,
       child: MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: AppTheme.darkTheme,
         home: AuthGate(
           authenticated: (_) => const Text('accueil'),
           unauthenticated: (_) => const Text('onboarding'),

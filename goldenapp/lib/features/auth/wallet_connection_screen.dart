@@ -25,11 +25,7 @@ class _WalletConnectionScreenState extends State<WalletConnectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Connexion Wallet'),
-        backgroundColor: Colors.transparent,
-        foregroundColor: AppColors.primaryBlue,
-      ),
+      appBar: AppBar(title: const Text('Connexion Wallet')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Column(
@@ -42,7 +38,9 @@ class _WalletConnectionScreenState extends State<WalletConnectionScreen> {
             const SizedBox(height: 12),
             Text(
               'Choisissez l\'une des méthodes sécurisées ci-dessous pour lier votre portefeuille à GoldenBridge.',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.grey[600]),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.copyWith(color: context.palette.textMuted),
             ),
             const SizedBox(height: 40),
             _buildWalletButton(
@@ -91,20 +89,12 @@ class _WalletConnectionScreenState extends State<WalletConnectionScreen> {
   }) {
     return InkWell(
       onTap: () => _handleWalletAuth(title),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey[200]!),
-          borderRadius: BorderRadius.circular(16),
-          color: AppColors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(12),
+          color: context.palette.surface,
         ),
         child: Row(
           children: [
@@ -121,18 +111,17 @@ class _WalletConnectionScreenState extends State<WalletConnectionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  Text(title, style: Theme.of(context).textTheme.titleLarge),
                   Text(
                     subtitle,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.grey[500]),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: context.palette.textMuted),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: Colors.grey),
+            Icon(Icons.chevron_right, color: context.palette.textMuted),
           ],
         ),
       ),

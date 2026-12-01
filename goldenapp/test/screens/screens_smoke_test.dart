@@ -9,7 +9,11 @@ import 'package:goldenapp/features/dashboard/dashboard_screen.dart';
 import 'package:goldenapp/features/exchanges/exchanges_screen.dart';
 import 'package:goldenapp/features/learn/learn_screen.dart';
 import 'package:goldenapp/features/portfolio/portfolio_screen.dart';
+import 'package:goldenapp/features/home/home_screen.dart';
+import 'package:goldenapp/features/markets/markets_screen.dart';
+import 'package:goldenapp/features/profile/account_info_screen.dart';
 import 'package:goldenapp/features/profile/profile_screen.dart';
+import 'package:goldenapp/features/profile/settings_screen.dart';
 import 'package:goldenapp/features/rewards/models/rewards_overview.dart';
 import 'package:goldenapp/features/rewards/rewards_providers.dart';
 import 'package:goldenapp/features/rewards/rewards_screen.dart';
@@ -69,23 +73,30 @@ void main() {
       'symbol': 'BTC/USDT',
       'days': '365',
     });
-    await tester.scrollUntilVisible(find.text('Positions ouvertes'), 300);
+    await tester.dragUntilVisible(
+      find.text('Positions (1)'),
+      find.byType(ListView).first,
+      const Offset(0, -300),
+    );
     expect(find.text('BTC/USDT'), findsWidgets);
     // La position clôturée n'apparaît pas dans l'aperçu.
     expect(find.text('ETH/USDT'), findsNothing);
   });
 
   testWidgets('Tableau sans stratégie (404) : invite à lancer un backtest', (tester) async {
-    final backend = fullBackend()
-      ..on('GET', '/execution/performance/', {'detail': 'Aucune stratégie trouvée.'}, status: 404);
+    final backend =
+        fullBackend()..on('GET', '/execution/performance/', {
+          'detail': 'Aucune stratégie trouvée.',
+        }, status: 404);
     await pumpWithBackend(tester, const DashboardScreen(), backend);
     await settle(tester);
     expect(find.text('Aucune stratégie active'), findsOneWidget);
   });
 
   testWidgets('Tableau en erreur : Réessayer relance les requêtes', (tester) async {
-    final backend = fullBackend()
-      ..on('GET', '/execution/performance/', {'detail': 'Erreur interne.'}, status: 500);
+    final backend =
+        fullBackend()
+          ..on('GET', '/execution/performance/', {'detail': 'Erreur interne.'}, status: 500);
     await pumpWithBackend(tester, const DashboardScreen(), backend);
     await settle(tester);
     expect(find.byType(ErrorView), findsOneWidget);
@@ -111,9 +122,10 @@ void main() {
   });
 
   testWidgets('Portfolio vide', (tester) async {
-    final backend = fullBackend()
-      ..on('GET', '/execution/positions/', const [])
-      ..on('GET', '/execution/trades/', const []);
+    final backend =
+        fullBackend()
+          ..on('GET', '/execution/positions/', const [])
+          ..on('GET', '/execution/trades/', const []);
     await pumpWithBackend(tester, const PortfolioScreen(), backend);
     await settle(tester);
     expect(find.text('Aucune position ouverte pour le moment.'), findsOneWidget);
@@ -163,13 +175,13 @@ void main() {
   });
 
   testWidgets('Exchanges : liste, création (POST) et passphrase OKX', (tester) async {
-    final backend = fullBackend()
-      ..on('POST', '/exchanges/connections/', {
-        'id': 8,
-        'exchange': 'okx',
-        'label': '',
-        'api_key_masked': 'okx1...abcd',
-      }, status: 201);
+    final backend =
+        fullBackend()..on('POST', '/exchanges/connections/', {
+          'id': 8,
+          'exchange': 'okx',
+          'label': '',
+          'api_key_masked': 'okx1...abcd',
+        }, status: 201);
     await pumpWithBackend(tester, const ExchangesScreen(), backend);
     await settle(tester);
     expect(find.text('Compte principal'), findsOneWidget);
@@ -198,10 +210,10 @@ void main() {
   });
 
   testWidgets('Exchanges : clés refusées, message du serveur', (tester) async {
-    final backend = fullBackend()
-      ..on('POST', '/exchanges/connections/', {
-        'non_field_errors': ['Clés invalides : authentification refusée par binance.'],
-      }, status: 400);
+    final backend =
+        fullBackend()..on('POST', '/exchanges/connections/', {
+          'non_field_errors': ['Clés invalides : authentification refusée par binance.'],
+        }, status: 400);
     await pumpWithBackend(tester, const ExchangesScreen(), backend);
     await settle(tester);
     await tester.tap(find.text('Ajouter'));
@@ -216,12 +228,20 @@ void main() {
 
   testWidgets('Backtest : création puis interrogation jusqu\'au résultat', (tester) async {
     var polls = 0;
-    final backend = fullBackend()
-      ..on('POST', '/execution/backtests/', fixtureBacktest(id: 5, status: 'pending'), status: 201)
-      ..handle('GET', '/execution/backtests/5/', (_) {
-        polls++;
-        return jsonResponse(fixtureBacktest(id: 5, status: polls < 2 ? 'running' : 'completed'));
-      });
+    final backend =
+        fullBackend()
+          ..on(
+            'POST',
+            '/execution/backtests/',
+            fixtureBacktest(id: 5, status: 'pending'),
+            status: 201,
+          )
+          ..handle('GET', '/execution/backtests/5/', (_) {
+            polls++;
+            return jsonResponse(
+              fixtureBacktest(id: 5, status: polls < 2 ? 'running' : 'completed'),
+            );
+          });
     await pumpWithBackend(
       tester,
       const BacktestScreen(pollInterval: Duration(milliseconds: 10)),
@@ -257,28 +277,36 @@ void main() {
     await settle(tester);
     expect(find.text('Mouhsine Golden'), findsOneWidget);
     expect(find.text('@mouhsine'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Déconnexion'), 300);
+    // Le nom ouvre les infos du compte, où se trouve la déconnexion.
+    await tester.tap(find.text('Mouhsine Golden'));
+    await tester.pumpAndSettle();
+    expect(find.text('Infos du compte'), findsOneWidget);
     await tester.tap(find.text('Déconnexion'));
     await tester.pumpAndSettle();
     expect(find.text('Se déconnecter ?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Déconnexion'));
+    // Le bouton de la page et celui du dialogue portent le même texte : le dialogue est au-dessus.
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Déconnexion'));
     await settle(tester);
     expect(await backend.storage.access(), isNull);
   });
 
   testWidgets('Les écrans ne débordent pas sur petit écran', (tester) async {
-    for (final screen in const <Widget>[
-      DashboardScreen(),
-      StakingScreen(),
-      RewardsScreen(),
-      PortfolioScreen(),
-      ProfileScreen(),
+    for (final screen in <Widget>[
+      HomeScreen(scrollController: ScrollController()),
+      const MarketsScreen(),
+      const AccountInfoScreen(),
+      const SettingsScreen(),
+      const DashboardScreen(),
+      const StakingScreen(),
+      const RewardsScreen(),
+      const PortfolioScreen(),
+      const ProfileScreen(),
     ]) {
       await pumpWithBackend(tester, screen, fullBackend(), overrides: _onChain());
       tester.view.physicalSize = const Size(720, 1280);
       tester.view.devicePixelRatio = 2;
       await settle(tester);
-      expect(tester.takeException(), isNull);
+      expect(tester.takeException(), isNull, reason: '$screen');
     }
   });
 }

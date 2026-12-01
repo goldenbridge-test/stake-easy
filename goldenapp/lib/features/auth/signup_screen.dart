@@ -40,6 +40,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     if (!_fieldErrors.containsKey(field)) return;
     setState(() => _fieldErrors = Map.of(_fieldErrors)..remove(field));
   }
+
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
 
@@ -69,7 +70,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       _error = null;
     });
     try {
-      await ref.read(authStateProvider.notifier).register(
+      await ref
+          .read(authStateProvider.notifier)
+          .register(
             username: _usernameController.text.trim(),
             password: _passwordController.text,
             email: _emailController.text.trim(),
@@ -80,7 +83,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       // Les erreurs rattachées à un champ s'affichent sous ce champ.
-      final onlyFieldErrors = e.fieldErrors.isNotEmpty && e.fieldErrors.keys.every(_formFields.contains);
+      final onlyFieldErrors =
+          e.fieldErrors.isNotEmpty && e.fieldErrors.keys.every(_formFields.contains);
       setState(() {
         _fieldErrors = e.fieldErrors;
         _error = onlyFieldErrors ? null : e.message;
@@ -95,10 +99,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        iconTheme: const IconThemeData(color: AppColors.primaryBlue),
-      ),
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(32.0),
@@ -112,7 +113,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   const SizedBox(height: 8),
                   Text(
                     'Rejoignez l\'aventure GoldenBridge',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: Colors.grey),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.copyWith(color: context.palette.textMuted),
                   ),
                   const SizedBox(height: 40),
                   TextFormField(
@@ -192,15 +195,16 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     autofillHints: const [AutofillHints.newPassword],
                     forceErrorText: _serverError('password'),
                     onChanged: (_) => _clearServerError('password'),
-                    validator: (v) =>
-                        (v == null || v.length < 8) ? 'Au moins 8 caractères' : null,
+                    validator: (v) => (v == null || v.length < 8) ? 'Au moins 8 caractères' : null,
                     decoration: InputDecoration(
                       hintText: 'Mot de passe',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         tooltip: _obscurePassword ? 'Afficher' : 'Masquer',
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
                         ),
                         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
@@ -211,7 +215,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     children: [
                       Checkbox(
                         value: _acceptedTerms,
-                        activeColor: AppColors.primaryBlue,
                         onChanged: (v) => setState(() => _acceptedTerms = v ?? false),
                       ),
                       Expanded(
@@ -231,13 +234,14 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   ],
                   ElevatedButton(
                     onPressed: _isLoading ? null : _handleSignup,
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
-                        : const Text('S\'inscrire'),
+                    child:
+                        _isLoading
+                            ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                            )
+                            : const Text('S\'inscrire'),
                   ),
                   const SizedBox(height: 32),
                   Wrap(
@@ -247,7 +251,10 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       const Text('Déjà un compte ?'),
                       TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text('Se connecter', style: TextStyle(fontWeight: FontWeight.bold)),
+                        child: const Text(
+                          'Se connecter',
+                          style: TextStyle(fontWeight: FontWeight.w500),
+                        ),
                       ),
                     ],
                   ),

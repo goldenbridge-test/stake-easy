@@ -26,13 +26,12 @@ class _ExchangesScreenState extends ConsumerState<ExchangesScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: AppColors.white,
       builder: (_) => ExchangeConnectionForm(onSubmit: service.createConnection),
     );
     if (created == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connexion ajoutée')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Connexion ajoutée')));
       _reload();
     }
   }
@@ -40,30 +39,35 @@ class _ExchangesScreenState extends ConsumerState<ExchangesScreen> {
   Future<void> _delete(ExchangeConnection c) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Supprimer la connexion ?'),
-        content: Text(
-          'Les stratégies liées à ${c.displayName} ne pourront plus passer d\'ordres.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Supprimer'),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Supprimer la connexion ?'),
+            content: Text(
+              'Les stratégies liées à ${c.displayName} ne pourront plus passer d\'ordres.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Annuler'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                style: TextButton.styleFrom(foregroundColor: context.palette.down),
+                child: const Text('Supprimer'),
+              ),
+            ],
           ),
-        ],
-      ),
     );
     if (confirmed != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    final down = context.palette.down;
     try {
       await ref.read(exchangeServiceProvider).deleteConnection(c.id);
       messenger.showSnackBar(const SnackBar(content: Text('Connexion supprimée')));
       _reload();
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(backgroundColor: AppColors.danger, content: Text('Suppression impossible')),
+        SnackBar(backgroundColor: down, content: const Text('Suppression impossible')),
       );
     }
   }
@@ -82,7 +86,6 @@ class _ExchangesScreenState extends ConsumerState<ExchangesScreen> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: AppColors.white,
       builder: (_) => _TestResultSheet(connection: c, result: result),
     );
   }
@@ -93,46 +96,45 @@ class _ExchangesScreenState extends ConsumerState<ExchangesScreen> {
       appBar: AppBar(title: const Text('Connexions exchange')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openForm,
-        backgroundColor: AppColors.gold,
-        foregroundColor: AppColors.primaryBlue,
         icon: const Icon(Icons.add_link_rounded),
-        label: Text('Ajouter', style: GoogleFonts.openSans(fontWeight: FontWeight.bold)),
+        label: const Text('Ajouter'),
       ),
       body: AsyncValueView<List<ExchangeConnection>>(
         value: ref.watch(exchangeConnectionsProvider),
         onRetry: _reload,
         loadingMessage: 'Chargement des connexions…',
-        builder: (context, connections) => RefreshIndicator(
-          onRefresh: () => refreshQuietly(ref, exchangeConnectionsProvider.future),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
-            children: [
-              const _SecurityNote(),
-              const SizedBox(height: 24),
-              SectionHeader(
-                title: 'Mes connexions',
-                subtitle: '${connections.length} connexion${connections.length > 1 ? 's' : ''}',
-              ),
-              if (connections.isEmpty)
-                EmptyView(
-                  icon: Icons.link_off_rounded,
-                  title: 'Aucune connexion',
-                  message: 'Connectez Binance, Bybit ou OKX pour automatiser vos stratégies.',
-                  actionLabel: 'Ajouter une connexion',
-                  onAction: _openForm,
-                )
-              else
-                for (final c in connections) ...[
-                  _ConnectionCard(
-                    connection: c,
-                    onTest: () => _test(c),
-                    onDelete: () => _delete(c),
+        builder:
+            (context, connections) => RefreshIndicator(
+              onRefresh: () => refreshQuietly(ref, exchangeConnectionsProvider.future),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 96),
+                children: [
+                  const _SecurityNote(),
+                  const SizedBox(height: 24),
+                  SectionHeader(
+                    title: 'Mes connexions',
+                    subtitle: '${connections.length} connexion${connections.length > 1 ? 's' : ''}',
                   ),
-                  const SizedBox(height: 12),
+                  if (connections.isEmpty)
+                    EmptyView(
+                      icon: Icons.link_off_rounded,
+                      title: 'Aucune connexion',
+                      message: 'Connectez Binance, Bybit ou OKX pour automatiser vos stratégies.',
+                      actionLabel: 'Ajouter une connexion',
+                      onAction: _openForm,
+                    )
+                  else
+                    for (final c in connections) ...[
+                      _ConnectionCard(
+                        connection: c,
+                        onTest: () => _test(c),
+                        onDelete: () => _delete(c),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                 ],
-            ],
-          ),
-        ),
+              ),
+            ),
       ),
     );
   }
@@ -144,18 +146,16 @@ class _SecurityNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      color: AppColors.secondaryBlue.withValues(alpha: 0.06),
-      borderColor: AppColors.secondaryBlue.withValues(alpha: 0.25),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.shield_outlined, color: AppColors.primaryBlue),
+          Icon(Icons.shield_outlined, size: 20, color: context.palette.textMuted),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               'Vos clés sont chiffrées côté serveur et ne sont jamais réaffichées. '
               'Elles sont testées auprès de l\'exchange avant d\'être enregistrées.',
-              style: GoogleFonts.openSans(fontSize: 13, color: AppColors.darkGrey, height: 1.4),
+              style: GoogleFonts.ibmPlexSans(fontSize: 13, color: context.palette.textMuted, height: 1.4),
             ),
           ),
         ],
@@ -175,7 +175,7 @@ class _ConnectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = connection;
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         children: [
           Row(
@@ -185,14 +185,14 @@ class _ConnectionCard extends StatelessWidget {
                 height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  gradient: AppColors.futuristicGradient,
+                  color: context.palette.surface2,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   c.exchangeName.substring(0, 1).toUpperCase(),
-                  style: GoogleFonts.montserrat(
-                    color: AppColors.gold,
-                    fontWeight: FontWeight.bold,
+                  style: GoogleFonts.ibmPlexSans(
+                    color: context.palette.accent,
+                    fontWeight: FontWeight.w500,
                     fontSize: 18,
                   ),
                 ),
@@ -204,12 +204,15 @@ class _ConnectionCard extends StatelessWidget {
                   children: [
                     Text(
                       c.label.isEmpty ? c.exchangeName : c.label,
-                      style: GoogleFonts.openSans(fontWeight: FontWeight.w700, color: AppColors.darkGrey),
+                      style: GoogleFonts.ibmPlexSans(
+                        fontWeight: FontWeight.w500,
+                        color: context.palette.text,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${c.exchangeName} · ${c.apiKeyMasked}',
-                      style: GoogleFonts.robotoMono(fontSize: 12, color: AppColors.mutedText),
+                      style: GoogleFonts.robotoMono(fontSize: 12, color: context.palette.textMuted),
                     ),
                   ],
                 ),
@@ -227,7 +230,7 @@ class _ConnectionCard extends StatelessWidget {
               ),
               TextButton.icon(
                 onPressed: onDelete,
-                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                style: TextButton.styleFrom(foregroundColor: context.palette.down),
                 icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 label: const Text('Supprimer'),
               ),
@@ -246,15 +249,15 @@ class _TestResultSheet extends StatelessWidget {
   final ConnectionTestResult result;
 
   String get _message => switch (result.status) {
-        'ok' => 'Connexion opérationnelle',
-        'auth_error' => 'Clés refusées par l\'exchange',
-        'network_error' => 'Exchange injoignable pour le moment',
-        _ => 'Le test a échoué',
-      };
+    'ok' => 'Connexion opérationnelle',
+    'auth_error' => 'Clés refusées par l\'exchange',
+    'network_error' => 'Exchange injoignable pour le moment',
+    _ => 'Le test a échoué',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final color = result.isOk ? AppColors.success : AppColors.danger;
+    final color = result.isOk ? context.palette.up : context.palette.down;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
       child: Column(
@@ -268,18 +271,25 @@ class _TestResultSheet extends StatelessWidget {
               Expanded(
                 child: Text(
                   _message,
-                  style: GoogleFonts.montserrat(fontWeight: FontWeight.bold, fontSize: 17, color: color),
+                  style: GoogleFonts.ibmPlexSans(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 17,
+                    color: color,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(connection.displayName, style: GoogleFonts.openSans(color: AppColors.mutedText)),
+          Text(
+            connection.displayName,
+            style: GoogleFonts.ibmPlexSans(color: context.palette.textMuted),
+          ),
           const SizedBox(height: 16),
           if (result.isOk && result.balances.isNotEmpty) ...[
             Text(
               'Soldes détectés',
-              style: GoogleFonts.openSans(fontWeight: FontWeight.w700, color: AppColors.darkGrey),
+              style: GoogleFonts.ibmPlexSans(fontWeight: FontWeight.w500, color: context.palette.text),
             ),
             const SizedBox(height: 8),
             for (final e in result.balances.entries)
@@ -287,16 +297,19 @@ class _TestResultSheet extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
                   children: [
-                    Expanded(child: Text(e.key, style: GoogleFonts.openSans())),
+                    Expanded(child: Text(e.key, style: GoogleFonts.ibmPlexSans())),
                     Text(
                       formatQuantity(e.value),
-                      style: GoogleFonts.robotoMono(fontWeight: FontWeight.w600),
+                      style: GoogleFonts.robotoMono(fontWeight: FontWeight.w500),
                     ),
                   ],
                 ),
               ),
           ] else if (result.detail != null)
-            Text(result.detail!, style: GoogleFonts.openSans(fontSize: 13, color: AppColors.mutedText)),
+            Text(
+              result.detail!,
+              style: GoogleFonts.ibmPlexSans(fontSize: 13, color: context.palette.textMuted),
+            ),
         ],
       ),
     );

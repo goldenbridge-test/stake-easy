@@ -21,82 +21,87 @@ class RewardsScreen extends ConsumerWidget {
         value: ref.watch(rewardsOverviewProvider),
         onRetry: () => ref.invalidate(rewardsOverviewProvider),
         loadingMessage: 'Chargement des récompenses…',
-        builder: (context, r) => !r.hasWallet
-            ? const NoWalletView(message: 'Connectez votre wallet pour suivre vos GLD et vos distributions.')
-            : RefreshIndicator(
-              onRefresh: () => refreshQuietly(ref, rewardsOverviewProvider.future),
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  HeroBalanceCard(
-                    label: 'Solde Golden Token',
-                    value: formatAmount(r.goldenTokenBalance, r.tokenSymbol),
-                    caption: r.history.isEmpty
-                        ? '${shortenAddress(r.walletAddress!)} · ${r.networkName}'
-                        : 'Total reçu en distributions : ${formatAmount(r.totalReceivedGld, r.tokenSymbol)}',
-                    icon: Icons.workspace_premium_rounded,
-                  ),
-                  const SizedBox(height: 24),
-                  StatGrid(
-                    children: [
-                      StatCard(
-                        label: 'Prochaine distribution',
-                        value: '≈ ${formatAmount(r.estimatedNextIssuance, r.tokenSymbol, decimals: 4)}',
-                        icon: Icons.schedule_rounded,
-                        accent: AppColors.gold,
-                        caption: 'Selon votre valeur stakée',
-                      ),
-                      StatCard(
-                        label: 'Offre restante',
-                        value: _compact(r.remainingSupply),
-                        icon: Icons.savings_outlined,
-                        accent: AppColors.success,
-                        caption: 'GLD encore distribuables',
-                      ),
-                      StatCard(
-                        label: 'Offre en circulation',
-                        value: _compact(r.circulatingSupply),
-                        icon: Icons.donut_large_rounded,
-                        accent: AppColors.secondaryBlue,
-                        caption: 'sur ${_compact(r.maxSupply)} max',
-                      ),
-                      StatCard(
-                        label: 'Votre part de l\'offre',
-                        value: formatPercent(
-                          r.circulatingSupply == 0 ? 0 : r.goldenTokenBalance / r.circulatingSupply * 100,
-                          signed: false,
-                        ),
-                        icon: Icons.pie_chart_outline_rounded,
-                        accent: AppColors.violet,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  const _HowItWorks(),
-                  const SizedBox(height: 28),
-                  const SectionHeader(title: 'Historique'),
-                  if (r.history.isEmpty)
-                    const EmptyView(
-                      icon: Icons.card_giftcard_outlined,
-                      title: 'Historique bientôt disponible',
-                      message: 'Les distributions reçues seront listées ici. Stakez des tokens pour recevoir des GLD.',
+        builder:
+            (context, r) =>
+                !r.hasWallet
+                    ? const NoWalletView(
+                      message: 'Connectez votre wallet pour suivre vos GLD et vos distributions.',
                     )
-                  else
-                    AppCard(
-                      padding: EdgeInsets.zero,
-                      child: Column(
+                    : RefreshIndicator(
+                      onRefresh: () => refreshQuietly(ref, rewardsOverviewProvider.future),
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
                         children: [
-                          for (var i = 0; i < r.history.length; i++) ...[
-                            if (i > 0)
-                              const Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.border),
-                            _RewardTile(event: r.history[i]),
-                          ],
+                          HeroBalanceCard(
+                            label: 'Solde Golden Token',
+                            value: formatAmount(r.goldenTokenBalance, r.tokenSymbol),
+                            caption:
+                                r.history.isEmpty
+                                    ? '${shortenAddress(r.walletAddress!)} · ${r.networkName}'
+                                    : 'Total reçu en distributions : ${formatAmount(r.totalReceivedGld, r.tokenSymbol)}',
+                          ),
+                          const SizedBox(height: 24),
+                          StatGrid(
+                            children: [
+                              StatCard(
+                                label: 'Prochaine distribution',
+                                value:
+                                    '≈ ${formatAmount(r.estimatedNextIssuance, r.tokenSymbol, decimals: 4)}',
+                                caption: 'Selon votre valeur stakée',
+                              ),
+                              StatCard(
+                                label: 'Offre restante',
+                                value: _compact(r.remainingSupply),
+                                caption: 'GLD encore distribuables',
+                              ),
+                              StatCard(
+                                label: 'Offre en circulation',
+                                value: _compact(r.circulatingSupply),
+                                caption: 'sur ${_compact(r.maxSupply)} max',
+                              ),
+                              StatCard(
+                                label: 'Votre part de l\'offre',
+                                value: formatPercent(
+                                  r.circulatingSupply == 0
+                                      ? 0
+                                      : r.goldenTokenBalance / r.circulatingSupply * 100,
+                                  signed: false,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 24),
+                          const _HowItWorks(),
+                          const SizedBox(height: 28),
+                          const SectionHeader(title: 'Historique'),
+                          if (r.history.isEmpty)
+                            const EmptyView(
+                              icon: Icons.card_giftcard_outlined,
+                              title: 'Historique bientôt disponible',
+                              message:
+                                  'Les distributions reçues seront listées ici. Stakez des tokens pour recevoir des GLD.',
+                            )
+                          else
+                            AppCard(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                children: [
+                                  for (var i = 0; i < r.history.length; i++) ...[
+                                    if (i > 0)
+                                      Divider(
+                                        height: 1,
+                                        indent: 16,
+                                        endIndent: 16,
+                                        color: context.palette.hairline,
+                                      ),
+                                    _RewardTile(event: r.history[i]),
+                                  ],
+                                ],
+                              ),
+                            ),
                         ],
                       ),
                     ),
-                ],
-              ),
-            ),
       ),
     );
   }
@@ -115,21 +120,25 @@ class _HowItWorks extends StatelessWidget {
   Widget build(BuildContext context) {
     const steps = [
       (Icons.lock_outline_rounded, 'Stakez des tokens autorisés depuis l\'onglet Staking.'),
-      (Icons.workspace_premium_outlined, 'À chaque distribution, vous recevez des GLD au prorata de votre valeur stakée.'),
-      (Icons.account_balance_outlined, 'Les retours des prêts financés sont partagés entre les stakers.'),
+      (
+        Icons.workspace_premium_outlined,
+        'À chaque distribution, vous recevez des GLD au prorata de votre valeur stakée.',
+      ),
+      (
+        Icons.account_balance_outlined,
+        'Les retours des prêts financés sont partagés entre les stakers.',
+      ),
     ];
     return AppCard(
-      color: AppColors.gold.withValues(alpha: 0.08),
-      borderColor: AppColors.gold.withValues(alpha: 0.4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Comment ça marche',
-            style: GoogleFonts.montserrat(
-              fontWeight: FontWeight.bold,
+            style: GoogleFonts.ibmPlexSans(
+              fontWeight: FontWeight.w500,
               fontSize: 16,
-              color: AppColors.primaryBlue,
+              color: context.palette.text,
             ),
           ),
           const SizedBox(height: 12),
@@ -139,12 +148,16 @@ class _HowItWorks extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(icon, size: 18, color: AppColors.primaryBlue),
+                  Icon(icon, size: 18, color: context.palette.text),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       text,
-                      style: GoogleFonts.openSans(fontSize: 13, color: AppColors.darkGrey, height: 1.4),
+                      style: GoogleFonts.ibmPlexSans(
+                        fontSize: 13,
+                        color: context.palette.text,
+                        height: 1.4,
+                      ),
                     ),
                   ),
                 ],
@@ -164,7 +177,7 @@ class _RewardTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIssuance = event.type == RewardType.issuance;
-    final color = isIssuance ? AppColors.gold : AppColors.success;
+    final color = isIssuance ? context.palette.accent : context.palette.up;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: Container(
@@ -175,23 +188,23 @@ class _RewardTile extends StatelessWidget {
         ),
         child: Icon(
           isIssuance ? Icons.workspace_premium_rounded : Icons.savings_rounded,
-          color: isIssuance ? const Color(0xFFB45309) : AppColors.success,
+          color: isIssuance ? context.palette.accent : context.palette.up,
           size: 20,
         ),
       ),
       title: Text(
         event.type.label,
-        style: GoogleFonts.openSans(fontWeight: FontWeight.w700, color: AppColors.darkGrey),
+        style: GoogleFonts.ibmPlexSans(fontWeight: FontWeight.w500, color: context.palette.text),
       ),
       subtitle: Text(
         event.txHash == null
             ? formatDateTime(event.receivedAt)
             : '${formatDateTime(event.receivedAt)} · ${shortenAddress(event.txHash!)}',
-        style: GoogleFonts.openSans(fontSize: 12, color: AppColors.mutedText),
+        style: GoogleFonts.ibmPlexSans(fontSize: 12, color: context.palette.textMuted),
       ),
       trailing: Text(
         '+${formatAmount(event.amount, event.symbol, decimals: 4)}',
-        style: GoogleFonts.openSans(fontWeight: FontWeight.w700, color: AppColors.success),
+        style: GoogleFonts.ibmPlexSans(fontWeight: FontWeight.w500, color: context.palette.up),
       ),
     );
   }
