@@ -17,41 +17,28 @@ class TradeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = trade;
-    final color = t.isBuy ? AppColors.success : AppColors.danger;
+    final color = t.isBuy ? context.palette.up : context.palette.down;
     final symbol = this.symbol;
     final base = symbol?.split('/').first ?? '';
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              t.isBuy ? Icons.south_west_rounded : Icons.north_east_rounded,
-              color: color,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   '${t.sideLabel}${symbol != null ? ' · $symbol' : ''}',
-                  style: GoogleFonts.openSans(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.darkGrey,
+                  style: GoogleFonts.ibmPlexSans(
+                    fontWeight: FontWeight.w500,
+                    color: context.palette.text,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${formatQuantity(t.amountBase)} $base à ${formatUsd(t.price)}',
-                  style: GoogleFonts.openSans(fontSize: 12, color: AppColors.mutedText),
+                  style: GoogleFonts.ibmPlexSans(fontSize: 12, color: context.palette.textMuted),
                 ),
               ],
             ),
@@ -61,12 +48,12 @@ class TradeTile extends StatelessWidget {
             children: [
               Text(
                 '${t.isBuy ? '-' : '+'}${formatUsd(t.amountQuote)}',
-                style: GoogleFonts.openSans(fontWeight: FontWeight.w700, color: color),
+                style: GoogleFonts.ibmPlexSans(fontWeight: FontWeight.w500, color: color),
               ),
               const SizedBox(height: 2),
               Text(
                 formatDate(t.executedAt),
-                style: GoogleFonts.openSans(fontSize: 12, color: AppColors.mutedText),
+                style: GoogleFonts.ibmPlexSans(fontSize: 12, color: context.palette.textMuted),
               ),
             ],
           ),

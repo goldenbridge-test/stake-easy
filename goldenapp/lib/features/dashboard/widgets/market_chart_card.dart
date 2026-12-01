@@ -29,37 +29,34 @@ class _MarketChartCardState extends ConsumerState<MarketChartCard> {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ChoicePills<String>(
-            options: widget.symbols,
-            selected: _symbol,
-            labelOf: (s) => s.split('/').first,
-            onSelected: (s) => setState(() => _symbol = s),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ChoicePills<String>(
+          options: widget.symbols,
+          selected: _symbol,
+          labelOf: (s) => s.split('/').first,
+          onSelected: (s) => setState(() => _symbol = s),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 300,
+          child: Builder(
+            builder: (context) {
+              final query = (symbol: _symbol, days: widget.days);
+              return AsyncValueView<ChartData>(
+                value: ref.watch(chartDataProvider(query)),
+                onRetry: () => ref.invalidate(chartDataProvider(query)),
+                isEmpty: (d) => d.candles.isEmpty,
+                emptyIcon: Icons.show_chart_rounded,
+                emptyMessage: 'Pas encore d\'historique pour cet actif.',
+                embedded: true,
+                builder: (context, data) => _ChartBody(data: data),
+              );
+            },
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            height: 300,
-            child: Builder(
-              builder: (context) {
-                final query = (symbol: _symbol, days: widget.days);
-                return AsyncValueView<ChartData>(
-                  value: ref.watch(chartDataProvider(query)),
-                  onRetry: () => ref.invalidate(chartDataProvider(query)),
-                  isEmpty: (d) => d.candles.isEmpty,
-                  emptyIcon: Icons.show_chart_rounded,
-                  emptyMessage: 'Pas encore d\'historique pour cet actif.',
-                  embedded: true,
-                  builder: (context, data) => _ChartBody(data: data),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -85,17 +82,17 @@ class _ChartBody extends StatelessWidget {
                 children: [
                   Text(
                     data.symbol,
-                    style: GoogleFonts.openSans(fontSize: 12, color: AppColors.mutedText),
+                    style: GoogleFonts.ibmPlexSans(fontSize: 12, color: context.palette.textMuted),
                   ),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
                       formatUsd(last.close),
-                      style: GoogleFonts.montserrat(
+                      style: GoogleFonts.ibmPlexSans(
                         fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkGrey,
+                        fontWeight: FontWeight.w500,
+                        color: context.palette.text,
                       ),
                     ),
                   ),
@@ -108,7 +105,7 @@ class _ChartBody extends StatelessWidget {
                 PnlText(data.changePct, percent: true),
                 Text(
                   'sur ${data.candles.length} jours',
-                  style: GoogleFonts.openSans(fontSize: 11, color: AppColors.mutedText),
+                  style: GoogleFonts.ibmPlexSans(fontSize: 11, color: context.palette.textMuted),
                 ),
               ],
             ),
@@ -119,7 +116,10 @@ class _ChartBody extends StatelessWidget {
           child: LineAreaChart(
             height: double.infinity,
             values: [for (final c in data.candles) c.close],
-            labels: [for (final c in data.candles) formatDate(c.date)],
+            // Jour et mois seulement : l'année surchargeait l'axe.
+            labels: [
+              for (final c in data.candles) formatDate(c.date).replaceFirst(RegExp(r' \d{4}$'), ''),
+            ],
             bands: [for (final z in zones) ChartBand(low: z.priceLow, high: z.priceHigh)],
             formatValue: (v) => formatAmount(v, '', decimals: v >= 100 ? 0 : 2).trim(),
           ),
@@ -131,7 +131,7 @@ class _ChartBody extends StatelessWidget {
               width: 12,
               height: 12,
               decoration: BoxDecoration(
-                color: AppColors.gold.withValues(alpha: 0.35),
+                color: context.palette.text.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -140,7 +140,7 @@ class _ChartBody extends StatelessWidget {
               child: Text(
                 '${zones.length} zone${zones.length > 1 ? 's' : ''} de support active${zones.length > 1 ? 's' : ''}',
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.openSans(fontSize: 12, color: AppColors.mutedText),
+                style: GoogleFonts.ibmPlexSans(fontSize: 12, color: context.palette.textMuted),
               ),
             ),
           ],
