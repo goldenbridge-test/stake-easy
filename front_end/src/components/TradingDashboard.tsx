@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Coins, TrendingUp, Activity, ArrowUpRight, ArrowDownRight, Play, BarChart3, LineChart } from 'lucide-react';
+import { Coins, TrendingUp, Activity, ArrowUpRight, ArrowDownRight, Play, BarChart3, LineChart, Layers, KeyRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Navbar from './Navbar';
 import Footer from './Footer';
@@ -48,7 +48,7 @@ const TradingDashboard = () => {
                 <p className="text-gray-500">Autonomous Risk & Investment Management Algorithm</p>
               </div>
             </div>
-            <div className="hidden md:flex items-center gap-3">
+            <div className="hidden md:flex flex-wrap justify-end items-center gap-3">
               <Link
                 to="/arima/backtest"
                 className="flex items-center gap-2 bg-gold hover:bg-gold-hover text-white px-6 py-3 rounded-xl font-heading font-bold transition shadow-md"
@@ -69,6 +69,20 @@ const TradingDashboard = () => {
               >
                 <LineChart className="w-4 h-4" />
                 Charts
+              </Link>
+              <Link
+                to="/strategies"
+                className="flex items-center gap-2 bg-white hover:bg-gray-50 text-primary border border-gray-200 px-5 py-3 rounded-xl font-heading font-bold transition shadow-sm"
+              >
+                <Layers className="w-4 h-4" />
+                Stratégies
+              </Link>
+              <Link
+                to="/connections"
+                className="flex items-center gap-2 bg-white hover:bg-gray-50 text-primary border border-gray-200 px-5 py-3 rounded-xl font-heading font-bold transition shadow-sm"
+              >
+                <KeyRound className="w-4 h-4" />
+                Connexions
               </Link>
             </div>
           </div>

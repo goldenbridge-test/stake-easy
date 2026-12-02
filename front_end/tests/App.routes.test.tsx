@@ -19,6 +19,8 @@ vi.mock("../src/components/ArimaBacktest", () => page("BACKTEST PAGE"));
 vi.mock("../src/components/ArimaPortfolio", () => page("PORTFOLIO PAGE"));
 vi.mock("../src/components/AssetChart", () => page("ASSETCHART PAGE"));
 vi.mock("../src/components/ChartPage", () => page("CHART PAGE"));
+vi.mock("../src/components/Strategies", () => page("STRATEGIES PAGE"));
+vi.mock("../src/components/Connections", () => page("CONNECTIONS PAGE"));
 vi.mock("../src/components/admin/ArimaParams", () => page("ARIMA PANEL"));
 vi.mock("../src/hooks/useAuth", () => ({ useAuth: vi.fn() }));
 
@@ -61,13 +63,15 @@ describe("routes existantes inchangees", () => {
     ["/arima", "TRADING PAGE"],
     ["/arima/backtest", "BACKTEST PAGE"],
     ["/arima/portfolio", "PORTFOLIO PAGE"],
+    ["/strategies", "STRATEGIES PAGE"],
+    ["/connections", "CONNECTIONS PAGE"],
   ])("%s protegee : token -> page", (path, text) => {
     localStorage.setItem("access_token", "t");
     go(path);
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
-  it.each(["/staking", "/arima", "/arima/backtest", "/arima/portfolio"])("%s sans token -> /signin", (path) => {
+  it.each(["/staking", "/arima", "/arima/backtest", "/arima/portfolio", "/strategies", "/connections"])("%s sans token -> /signin", (path) => {
     go(path);
     expect(screen.getByText("SIGNIN PAGE")).toBeInTheDocument();
   });

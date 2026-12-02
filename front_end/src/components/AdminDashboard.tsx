@@ -193,6 +193,11 @@ const AdminDashboard = () => {
                     Admin Mode
                   </span>
                 </h1>
+                <div className="mt-2">
+                  <Link to="/admin/strategy-templates" className="inline-flex items-center gap-1 text-xs font-bold text-primary border border-gold px-2 py-1 rounded-lg hover:bg-yellow-50">
+                    Stratégies prêtes (templates)
+                  </Link>
+                </div>
                 <p className="text-gray-500 text-xs md:text-sm">
                   Manage platform settings
                 </p>

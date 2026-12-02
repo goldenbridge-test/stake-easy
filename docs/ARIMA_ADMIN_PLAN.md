@@ -1,7 +1,7 @@
 # Chantier « Paramètres ARIMA par actif » — plan complet
 
 > Document de reprise : il permet de continuer seul, à n'importe quel moment, avec ou sans Claude.
-> Mis à jour à la fin de la **Phase 4** (2026-11-06). À rafraîchir après chaque phase.
+> Mis à jour après la **Phase 4**, les lots de **corrections** et **L1 + L2** (2026-11-09 → 2026-11-13). À rafraîchir après chaque phase.
 
 ## 1. Objectif et règles
 
@@ -299,7 +299,7 @@ Tout est dans une transaction. Elle utilise les bougies déjà en base (le scan 
 
 ### Non fait (volontairement)
 Pas de limitation de débit ; pas de déclencheurs de scan ni de walkforward depuis l'admin (hors périmètre des 10 paramètres) ;
-la fuite de `GET /accounts/profile/` (§10) n'est pas corrigée.
+la fuite de `GET /accounts/profile/` a été corrigée ensuite (§10).
 
 ### Retour arrière Phase 3
 `git apply -R phase3_modified_files.patch` et supprimer les fichiers nouveaux : l'API disparaît, rien d'autre n'en dépend.
@@ -350,14 +350,28 @@ La page est à l'adresse **`/admin`** (aucun lien ajouté dans la barre de navig
 ```bash
 cd front_end
 npm i -D vitest jsdom @testing-library/react @testing-library/user-event @testing-library/jest-dom
-npx vitest run            # 99 tests attendus
+npx vitest run            # 102 tests attendus
 ```
 (Les tests vivent dans `front_end/tests/`, hors `src/` : sans ces dépendances, `tsc` et `vite build` ne les voient pas.)
 
-### ⚠️ Erreurs `tsc` déjà présentes dans ton code (non corrigées)
-`npm run build` = `tsc && vite build`, et `noUnusedLocals` est activé : **5 erreurs préexistantes** (mesurées sur le dump d'origine, identiques avant/après mes changements) font échouer `tsc` :
-`AdminDashboard.tsx` (imports `ExternalLink`, `AlertTriangle` et variable `logs` inutilisés) et `Navbar.tsx` (imports `React` et `Globe` inutilisés).
-Correctif trivial (supprimer ces imports/variable) ; je ne l'ai pas fait car `Navbar.tsx` est hors périmètre. Si tu déploies avec `vite build` seul, rien ne change.
+### Erreurs `tsc` (état au 2026-11-09)
+`npx tsc --noEmit` sur ton projet donnait **59 erreurs dans 32 fichiers** (sortie réelle). Précision importante : **seuls 7 de ces 32 fichiers sont atteints par l'application** (depuis `index.tsx`) ;
+les 25 autres sont du code non utilisé (reliquats du tutoriel token-farm : `features/*`, `hooks/useStake*`, `UserDashboard`, pages Academy non routées…). `npm run build` utilise `tsc`, donc il échouait ; l'app, elle, se construit avec `vite`.
+
+**Corrigé** (aucun changement de comportement, sauf ce qui est indiqué) :
+- **39 erreurs « inutilisé »** : 20 `import React` (inutiles avec `"jsx": "react-jsx"` + `@vitejs/plugin-react`, vérifié), 7 icônes/imports inutilisés, 3 imports d'images/JSON inutilisés, 7 paramètres de fonctions renommés `_param` (convention TypeScript), 2 variables mortes d'`ArimaPortfolio` (20 + 7 + 3 + 7 + 2 = 39).
+- **`window.ethereum`** (`useWeb3.ts`) : déclaration ajoutée dans `vite-env.d.ts`.
+- **`Staking.tsx` (code vivant) : vrai bug, pas seulement un type.** Le type `Token` exigeait `balance` et `price`, que les vrais jetons (`constants/tokens.ts`) n'ont pas. Effets réels : la liste affichait « available » sans chiffre,
+  le bouton **MAX levait une `TypeError`** (`undefined.toString()`), et l'estimation USD affichait **`NaN`**. Désormais : la liste et MAX utilisent `tokenBalances` (les balances lues on-chain, déjà utilisées ligne « Balance : »), et l'estimation USD affiche `0.00`
+  tant qu'aucune source de prix n'existe (il n'y a pas de `price` : à brancher plus tard). Test : `tests/Staking.test.tsx` (3 tests, qui **échouent sur l'ancien code**).
+- **Code non utilisé, type seulement** : comparaison de `SliderInput`, référence CRA `react-scripts` de `Main.tsx` (le projet est sous Vite), 7 indexations de `map.json` / `brownie-config` / `helper-config` (assertions de type, même comportement).
+
+**Reste (attendu : 6 erreurs, toutes dans du code non utilisé et toutes dues à l'installation, pas au code)** :
+- `UserDashboard.tsx` : paquet **`recharts` non installé** (`npm i recharts` si tu veux utiliser cette page).
+- `hooks/useStakeTokens.ts` : fichier **`src/chain-info/ERC20.json` absent** (le dossier contient `MockERC20.json`, pas `ERC20.json`).
+- 4 erreurs `TS2345`/`TS2322` (`useStakeTokens` ×2, `useUnstakeTokens`, `useStakingBalance`) : **deux copies de `@ethersproject`** dans `node_modules` (celle de `@usedapp/core` et celle d'`ethers`), dont les types ne sont pas compatibles.
+  Diagnostic : `npm ls @ethersproject/contracts`. Remède habituel : aligner les versions (`npm dedupe`, ou un champ `overrides` dans `package.json`). Non touché : cela relève des dépendances, et un `as any` masquerait le problème.
+Ces 6 erreurs ne se verront plus que si tu relances `npx tsc --noEmit` ; elles n'empêchent pas `vite build`.
 
 ### Checklist manuelle (à faire une fois, en vrai)
 1. Non connecté → `/admin` redirige vers `/signin`. Connecté non staff → « Access Denied » (et aucun appel `asset-params` n'aboutit : 403).
@@ -374,15 +388,29 @@ Correctif trivial (supprimer ces imports/variable) ; je ne l'ai pas fait car `Na
 ### Non fait (volontairement)
 Lien « Admin » dans la barre de navigation ; internationalisation ; rafraîchissement automatique des données ; tests de bout en bout dans un navigateur.
 
-## 10. Constats sur le code existant (hors périmètre, à décider)
+## 10. Constats sur le code existant
 
-1. **`GET /accounts/profile/` liste tous les utilisateurs** (`UserViewSet.queryset = User.objects.all()` avec `list` actif) pour tout utilisateur connecté, et
-   `useAuth` stocke cette réponse dans `user`. Fuite de noms d'utilisateur et d'emails. Correctif possible (à valider, car il change la forme de `user`) :
-   `get_queryset` → `User.objects.filter(pk=self.request.user.pk)`.
-2. **`scripts/regen_zones.py` supprime les zones auto** → par `CASCADE`, supprime aussi positions et trades liés. À ne pas lancer sur une base avec des positions.
-3. **`build.sh` exécute `makemigrations` au déploiement** : toute dérive de modèle génère une migration non versionnée en production.
-4. `render.yaml` ne décrit qu'un service web : vérifier qu'un worker + beat Celery tournent bien ailleurs, sinon le scan toutes les 4h ne s'exécute pas.
-5. `codebase.txt` et `temp-7888.rdb` sont dans le dépôt (dump de code et dump Redis) : à sortir du dépôt si possible.
+### Corrigés (lot du 2026-11-09)
+1. ✅ **`GET /api/accounts/profile/` listait tous les utilisateurs** (noms et emails) à tout utilisateur connecté. `UserViewSet.get_queryset` : un utilisateur ne voit que son compte (la réponse reste une **liste**, donc `useAuth` n'est pas cassé) ; le **staff garde la vue d'ensemble**. Tests : `apps/accounts/test_users_api.py`.
+2. ✅ **`GET /api/execution/positions/` renvoyait HTTP 500** : `order_by("-opened_at")` sur un champ qui n'existe pas sur `Position` (`FieldError`), alors que `TradingDashboard.tsx` appelle cet endpoint.
+   Tri corrigé : ouverture la plus récente d'abord (`first_buy_at`, nulls en dernier, puis `created_at`). Tests : `apps/execution/test_positions_api.py`. *(Constaté en exécutant l'endpoint dans un test ; je l'avais d'abord noté « à vérifier ».)*
+3. ✅ **`scripts/regen_zones.py` supprimait toutes les zones auto d'un symbole** (tous timeframes et exchanges), donc, par `CASCADE`, les positions et trades liés, et écrasait les paramètres de zones par des valeurs en dur. Il passe maintenant par `regenerate_zones` (non destructif, paramètres de l'actif). Tests : `apps/strategy/test_regen_script.py`.
+4. ✅ **Erreurs `tsc`** : d'abord les 5 signalées (`AdminDashboard.tsx`, `Navbar.tsx`), puis, après ta sortie réelle de `npx tsc --noEmit`, les 53 corrigibles côté code (59 → 6 attendues), dont un **vrai bug de `Staking.tsx`** (MAX qui plantait, « NaN » affiché). Détail au §9.
+
+5. ✅ **Page `/arima` : colonne « Actif » vide.** Ce n'était pas une question de couleur : `PositionSerializer` ne renvoyait pas `symbol` (ni `exchange`), alors que `TradingDashboard.tsx` lit `pos.symbol`. Champs ajoutés (en lecture seule, depuis la stratégie) ; la vue précharge aussi `strategy_config` et `trades`. Test : `apps/execution/test_positions_api.py`.
+6. ✅ **Page `/arima` : « Max Drawdown 8551 % ».** `PerformanceView` calculait le drawdown sur le **cumul des flux de trésorerie** (achat = −, vente = +, départ à 0) : l'argent *investi* comptait comme une *perte*, les positions ouvertes n'étaient jamais valorisées, et le pourcentage était divisé par **la taille du tout premier achat** (≈ 4 USDT chez toi) au lieu du capital.
+   Remplacé par la définition standard (`apps/execution/metrics.py`) : `equity(jour) = capital + flux de trésorerie cumulés + valeur des positions détenues (quantité × clôture du jour)`, par stratégie puis additionnée ; drawdown = plus forte baisse depuis le plus haut, **toujours entre 0 et 100 %** ; Sharpe recalculé sur les rendements journaliers de cette courbe (l'ancien, calculé sur la courbe faussée, n'était pas interprétable). Sur le jeu de test : 696 % → 19,7 %.
+   Tests : `apps/execution/test_metrics.py` (dont le cas « 81 achats de 4 USDT à prix constant » : ancien calcul > 1000 %, nouveau 0 %). L'ancienne méthode `_calculate_advanced_metrics` est conservée mais n'est plus utilisée.
+
+### Restent à décider
+5bis. **Le tableau de bord mélange les modes.** Les positions `walkforward` (résultats de backtests) apparaissent à côté des positions test/live, et les totaux (P&L, nombre de positions, drawdown, Sharpe) les additionnent. Un filtre par mode (ou des onglets) rendrait les chiffres lisibles ; non modifié.
+5ter. **« Win Rate 100 % »** ne compte que les positions *fermées* (15 sur 96) : la stratégie ne coupe pas ses pertes, les perdantes restent ouvertes et n'entrent pas dans ce taux. Le **« 18,4 % »** du P&L réalisé est rapporté au total *investi* (positions ouvertes comprises), pas au capital. Non modifiés.
+5quater. `POST /api/accounts/profile/` : tout utilisateur connecté peut créer des comptes (sans mot de passe). Non modifié.
+6. **`build.sh` exécute `makemigrations` au déploiement** : toute dérive de modèle génère une migration non versionnée en production.
+7. `render.yaml` ne décrit qu'un service web : vérifier qu'un worker + beat Celery tournent bien ailleurs, sinon le scan toutes les 4h ne s'exécute pas.
+8. `codebase.txt` et `temp-7888.rdb` sont dans le dépôt backend (dump de code et dump Redis) : à sortir du dépôt si possible.
+9. D'autres scripts contiennent des `.delete()` (`fix_dup_zones.py`, `dump_zones.py`, `test_top20.py`, `test_walkforward*.py`) : à relire avant tout usage sur une base avec des positions.
+10. Les 6 erreurs `tsc` restantes, dues à l'installation (`recharts`, `ERC20.json`, doublon `@ethersproject`) : voir §9.
 
 ## 11. Phase 5 — Déploiement et mise en service (⏳)
 
@@ -410,15 +438,52 @@ Ensuite seulement un actif live, en changeant un paramètre à la fois et en not
 - Pour tout annuler d'un coup : bouton « Tout remettre par défaut » (ou `reset_asset_params` en shell) → le bot reprend exactement ses valeurs d'avant.
 - Ne jamais lancer `scripts/regen_zones.py` en production (cf. §10).
 
+**Si le dashboard n'affiche pas de positions live** : `python manage.py arima_status --user TON_USER` (lecture seule) dit laquelle de ces causes s'applique :
+aucune stratégie live / stratégie non démarrée (`is_active=False`) / sans connexion exchange / bougies absentes ou anciennes / Celery ou Redis injoignable / ou simplement prix pas encore dans la zone cible.
+Rappel : les positions test et live ne naissent que dans la tâche `scan_all_active_zones` (Celery Beat, toutes les 4 h) ; le mode `walkforward` (backtests) n'en dépend pas, d'où des positions walkforward visibles sans aucune position live.
+
 **Retour arrière global** : `reset` des surcharges (immédiat, sans redéploiement) ; sinon revenir aux commits précédents dans l'ordre inverse (front, API, moteur) ; `migrate strategy 0005` retire les deux tables en dernier.
+
+## 12bis. Le mode live depuis le front : L1 et L2 livrés, L3 en partie, L4 à venir
+
+**Décisions de Dave** : la connexion exchange devient **facultative en mode test / backtest** (requise en live, conformément au modèle) ; la page Stratégies gère **toutes** les stratégies (test, live, backtests).
+
+### Livré (L1 + L2 + une partie de L3)
+| Élément | Détail |
+|---|---|
+| **Page `/connections`** (L1) | Ajout d'une clé (consigne de sécurité : droit « trading au comptant » seul, retrait désactivé, liste blanche d'IP), clés **vérifiées par l'exchange avant enregistrement**, secret en champ mot de passe **vidé après envoi**, liste avec clé masquée, bouton Tester (soldes), suppression avec confirmation. OKX : passphrase. |
+| **Page `/strategies`** (L2) | Toutes les stratégies avec filtres **Test + Live** (défaut), Test, Live, Backtests, Tous ; démarrer / arrêter / modifier / supprimer ; création (test ou live) ; positions de chaque stratégie ; compteurs ouvertes / fermées, dernier trade. |
+| **Démarrage live** | Modale : récapitulatif, **test de la connexion et des soldes** avec avertissement si le capital n'est pas couvert, **case à cocher + saisie du symbole**, mention que l'arrêt ne ferme aucune position. |
+| **Liens** | Boutons « Stratégies » et « Connexions » dans l'en-tête de `/arima`. |
+| **Garde-fous backend** (L3, partie 1) | `start` d'une stratégie **live** exige `{"confirm_live": true}`, une connexion active du bon exchange et du bon compte, et que les clés **répondent** (sinon 400, rien n'est démarré) ; avertissement si le solde libre est inférieur au capital configuré. Un backtest ne se démarre pas. |
+| | Une stratégie live **n'est jamais créée active** (le défaut du modèle était `is_active=True`) et ne peut pas être activée par `PATCH` ; une live **en cours** n'est pas modifiable (arrêter d'abord) ; passer en live exige qu'elle soit arrêtée. |
+| | Suppression d'une stratégie : refusée si elle tourne, et pour une live qui a des positions (409). |
+| | Suppression d'une **connexion** refusée tant qu'une stratégie l'utilise (409) : `on_delete=CASCADE` aurait supprimé les stratégies, positions et trades liés. |
+| **Corrections** | `POST /exchanges/connections/` renvoyait **HTTP 500** pour une seconde connexion sur le même exchange sans nom (contrainte unique `(utilisateur, exchange, nom)`) : message 400 clair. `PATCH` partiel d'une stratégie échouait (le contrôle d'historique exigeait le symbole). `position_count` ne fait plus une requête par ligne. |
+| Champs ajoutés en lecture seule | stratégie : `connection_label`, `connection_active`, `open_positions`, `closed_positions`, `last_trade_at`, `created_at` ; connexion : `is_active`, `created_at`, `strategy_count` (les secrets ne sont **jamais** renvoyés ; vérifié par test, y compris le chiffrement réel en base). |
+
+### Restent à faire
+- **L3, suite** : (a) dimensionner les ordres sur le **solde réel** de l'exchange plutôt que sur `balance_quote` ; (b) vérifier les **permissions** de la clé (droit de retrait) côté Binance ; (c) endpoint « **dernier scan** » pour savoir si Celery tourne ; (d) précision des montants / minimum de notionnel et comportement quand un ordre est refusé (`engine._buy_into_position`, branche live), **non vérifiés** ; (e) bouton d'arrêt d'urgence qui vende aussi les positions (aujourd'hui : l'arrêt ne vend rien).
+- **L4** : onglets Backtest / Test / Live sur `/arima` avec des métriques séparées par mode.
+- **Non testé en conditions réelles** : aucun ordre n'a été passé et aucune clé réelle n'a été utilisée ; toute la chaîne est vérifiée avec un exchange simulé. Commence par le mode **test (papier)** pour valider le parcours.
+
+### Checklist manuelle (nouvelles pages)
+1. `/connections` : ajouter une clé **de test sans droit de retrait** ; la clé s'affiche masquée ; « Tester » montre les soldes ; une mauvaise clé est refusée avec un message ; ajouter deux fois la même bourse sans nom donne un message clair (plus d'erreur 500).
+2. `/strategies` : créer une stratégie **test sans connexion** ; elle apparaît ; « Arrêter » puis « Démarrer » ; « Positions » s'ouvre ; la supprimer.
+3. Créer une stratégie **live** : elle est créée **arrêtée** ; « Démarrer » ouvre la modale ; le bouton reste grisé tant que la case et le symbole ne sont pas corrects ; « Tester la connexion » affiche les soldes. **Ne confirme pas** sans avoir choisi un petit capital.
+4. Tenter de supprimer une connexion utilisée par une stratégie : le bouton est grisé.
+5. Les backtests (« walkforward ») n'apparaissent que sous l'onglet **Backtests**.
 
 ## 12. Commandes utiles
 
 ```bash
-python manage.py test                                              # suite complète (113 tests)
+# Diagnostic LECTURE SEULE : pourquoi le dashboard /arima n'affiche pas de positions live ?
+python manage.py arima_status --user TON_USER         # stratégies, positions par mode, état des stratégies actives, Celery, causes probables
+python manage.py arima_status --no-celery             # sans tester Redis/Celery
+python manage.py test                                              # suite complète (200 tests)
 python manage.py test apps.strategy.test_admin_api apps.accounts.test_me -v 2   # API admin (Phase 3)
 # Frontend (dans front_end/, après npm i -D vitest jsdom @testing-library/react @testing-library/user-event @testing-library/jest-dom) :
-npx vitest run                                                     # 99 tests (Phase 4)
+npx vitest run                                                     # 189 tests (Phase 4, correctifs, L1 + L2)
 python manage.py test apps.strategy.test_asset_params -v 2         # Phase 1
 python manage.py test apps.execution.test_golden_walkforward       # non-régression moteur
 python manage.py test apps.execution.test_engine_params -v 2       # câblage des 10 paramètres (Phase 2)

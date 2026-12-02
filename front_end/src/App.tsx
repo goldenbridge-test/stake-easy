@@ -11,6 +11,9 @@ import ProtectedRoute from './components/ProtectedRoute';
 import AssetChart from './components/AssetChart';
 import ChartPage from './components/ChartPage';
 import AdminDashboard from './components/AdminDashboard';
+import StrategyTemplates from './components/admin/StrategyTemplates';
+import Connections from './components/Connections';
+import Strategies from './components/Strategies';
 
 function App() {
   return (
@@ -24,6 +27,9 @@ function App() {
           <Route path="/staking" element={<ProtectedRoute><Staking /></ProtectedRoute>} />
 
           <Route path="/admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/admin/strategy-templates" element={<ProtectedRoute><StrategyTemplates /></ProtectedRoute>} />
+          <Route path="/strategies" element={<ProtectedRoute><Strategies /></ProtectedRoute>} />
+          <Route path="/connections" element={<ProtectedRoute><Connections /></ProtectedRoute>} />
 
           <Route path="/arima" element={<ProtectedRoute><TradingDashboard /></ProtectedRoute>} />
           <Route path="/arima/backtest" element={<ProtectedRoute><ArimaBacktest /></ProtectedRoute>} />
