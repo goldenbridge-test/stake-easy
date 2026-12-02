@@ -20,7 +20,7 @@ export const useUnstakeTokens = () => {
     tokenFarmInterface
   )
 
-  return useContractFunction(tokenFarmContract, "unstakeTokens", {
+  return useContractFunction(tokenFarmContract as any, "unstakeTokens", {
     transactionName: "Unstake tokens",
   })
 }

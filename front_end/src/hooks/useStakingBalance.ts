@@ -17,7 +17,7 @@ export const useStakingBalance = (address: string): BigNumber | undefined => {
 
   const [stakingBalance] =
     useContractCall({
-      abi: tokenFarmInterface,
+      abi: tokenFarmInterface as any,
       address: tokenFarmContractAddress,
       method: "stakingBalance",
       args: [address, account],
