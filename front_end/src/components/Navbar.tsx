@@ -1,6 +1,7 @@
 import { Globe, Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import WalletButton from "./WalletButton";
 
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -64,9 +65,7 @@ const Navbar = () => {
             Sign In
           </Link>
 
-          <button className="bg-gold hover:bg-gold-hover text-white px-6 py-2 rounded-md font-heading font-semibold transition shadow-sm">
-            Connect Wallet
-          </button>
+          <WalletButton />
         </div>
 
         {/* MOBILE MENU TOGGLE */}
@@ -100,9 +99,7 @@ const Navbar = () => {
               Sign In
             </Link>
 
-            <button className="w-full py-3 rounded-lg bg-gold text-white font-bold">
-              Connect Wallet
-            </button>
+            <WalletButton variant="mobile" />
           </div>
         </div>
       )}
