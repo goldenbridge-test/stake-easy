@@ -119,6 +119,9 @@ const PEFundInvest = () => {
   };
   const inputError = validationError ?? getLimitError();
 
+  // Pause state from the last loadData; either read is enough to show the banner
+  const isFundPaused = limits?.isPaused === true || fundInfo?.isPaused === true;
+
   // Display only: the hook re-reads the allowance at click time before deciding to skip approve
   const allowanceCoversDeposit =
     activeTab === 'deposit' && !!validation && validation.ok && !!limits?.allowance && limits.allowance.gte(validation.value);
@@ -331,6 +334,17 @@ const PEFundInvest = () => {
           ) : (
             // Connected — deposit/withdraw interface
             <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
+
+              {/* Persistent pause banner. In GoldenPEFund.sol only _deposit has whenNotPaused
+                  (maxDeposit also returns 0); _withdraw does not, so withdraw/redeem still work. */}
+              {isFundPaused && (
+                <div role="status" className="bg-amber-50 border-b border-amber-200 px-6 py-4 flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                  <p className="text-sm text-amber-800">
+                    Le fonds est actuellement en pause. Les dépôts sont suspendus ; les retraits restent possibles.
+                  </p>
+                </div>
+              )}
 
               {/* Tabs */}
               <div className="flex border-b border-gray-100">
