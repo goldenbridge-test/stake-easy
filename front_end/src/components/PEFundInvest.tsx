@@ -1,8 +1,8 @@
-import { AlertCircle, ArrowDown, ArrowUp, Info, RefreshCw, Wallet } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, CheckCircle, Info, RefreshCw, Wallet, X } from 'lucide-react';
 import { ethers } from 'ethers';
 import { useEffect, useState } from 'react';
 import { PEFUND_ADDRESS } from '../constants/pefund';
-import { UserLimits, grossWithExitFee, liquidityErrorMessage, usePEFund, validateAmount } from '../hooks/usePEFund';
+import { ActionMessage, UserLimits, grossWithExitFee, liquidityErrorMessage, usePEFund, validateAmount } from '../hooks/usePEFund';
 import Footer from './Footer';
 import Navbar from './Navbar';
 
@@ -13,6 +13,9 @@ const PEFundInvest = () => {
   const {
     account,
     loading,
+    actionMessage,
+    showMessage,
+    clearActionMessage,
     connectWallet,
     getShareBalance,
     getShareValue,
@@ -156,6 +159,7 @@ const PEFundInvest = () => {
   useEffect(() => {
     setAmount('');
     setPreview(null);
+    clearActionMessage();
   }, [activeTab, withdrawMode]);
 
   const handleDeposit = async () => {
@@ -178,12 +182,38 @@ const PEFundInvest = () => {
   // Fill the input with the real maximum: net of exit fee in amount mode, full share balance in shares mode
   const handleMax = async () => {
     if (!account) return;
+    clearActionMessage();
     const max = await getMaxWithdrawable(account);
     if (!max) {
-      alert('Impossible de calculer le montant maximum (voir la console).');
+      showMessage('error', 'Impossible de calculer le montant maximum (voir la console).');
       return;
     }
     setAmount(withdrawMode === 'amount' ? max.assets : max.shares);
+  };
+
+  // Result of the last action (replaces alert popups); colour and icon follow the message type
+  const messageStyles: Record<ActionMessage['type'], { box: string; text: string; Icon: typeof Info }> = {
+    success: { box: 'bg-green-50 border-green-200', text: 'text-green-700', Icon: CheckCircle },
+    error: { box: 'bg-red-50 border-red-200', text: 'text-red-600', Icon: AlertCircle },
+    info: { box: 'bg-blue-50 border-blue-200', text: 'text-primary', Icon: Info },
+  };
+  const renderActionMessage = () => {
+    if (!actionMessage) return null;
+    const { box, text, Icon } = messageStyles[actionMessage.type];
+    return (
+      <div role={actionMessage.type === 'error' ? 'alert' : 'status'} className={`border rounded-xl p-4 flex items-start gap-3 text-left ${box}`}>
+        <Icon className={`w-5 h-5 mt-0.5 flex-shrink-0 ${text}`} />
+        <p className={`text-sm flex-1 ${text}`}>{actionMessage.text}</p>
+        <button
+          type="button"
+          onClick={clearActionMessage}
+          aria-label="Fermer le message"
+          className={`flex-shrink-0 opacity-60 hover:opacity-100 transition ${text}`}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    );
   };
 
   const inputUnit = activeTab === 'deposit' || withdrawMode === 'amount' ? assetSymbol : 'GPEF';
@@ -324,6 +354,7 @@ const PEFundInvest = () => {
               <p className="text-gray-500 mb-6">
                 Connectez MetaMask pour accéder au fonds d'investissement
               </p>
+              {actionMessage && <div className="mb-6">{renderActionMessage()}</div>}
               <button
                 onClick={connectWallet}
                 className="bg-primary hover:bg-blue-900 text-white px-8 py-3 rounded-lg font-heading font-bold transition shadow-lg"
@@ -471,6 +502,9 @@ const PEFundInvest = () => {
                     </p>
                   </div>
                 )}
+
+                {/* Result of the last action */}
+                {renderActionMessage()}
 
                 {/* Action button */}
                 <button

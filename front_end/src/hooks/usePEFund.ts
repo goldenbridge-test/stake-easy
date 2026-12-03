@@ -69,10 +69,17 @@ export const validateAmount = (input: string, decimals: number): AmountValidatio
   return { ok: true, value: parsed };
 };
 
+// Result of the last user action, shown in the page instead of an alert popup
+export type ActionMessage = { type: 'success' | 'error' | 'info'; text: string };
+
 export const usePEFund = () => {
   const [account, setAccount] = useState<string | null>(null);
   const [provider, setProvider] = useState<ethers.providers.Web3Provider | null>(null);
   const [loading, setLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState<ActionMessage | null>(null);
+
+  const showMessage = (type: ActionMessage['type'], text: string) => setActionMessage({ type, text });
+  const clearActionMessage = () => setActionMessage(null);
 
   useEffect(() => {
     const checkConnection = async () => {
@@ -128,9 +135,10 @@ export const usePEFund = () => {
   };
 
   const connectWallet = async () => {
+    clearActionMessage();
     const switched = await switchToSepolia();
     if (!switched) {
-      alert("Veuillez vous connecter au réseau Sepolia");
+      showMessage('error', "Veuillez vous connecter au réseau Sepolia");
       return false;
     }
     try {
@@ -204,6 +212,7 @@ export const usePEFund = () => {
   };
 
   const depositToFund = async (amount: string) => {
+    clearActionMessage();
     if (!provider || !account) return false;
     setLoading(true);
     try {
@@ -216,20 +225,20 @@ export const usePEFund = () => {
 
       const validation = validateAmount(amount, decimals);
       if (!validation.ok) {
-        alert(validation.error);
+        showMessage('error', validation.error);
         return false;
       }
       const formattedAmount = validation.value;
 
       // Pre-checks before opening MetaMask: deposits revert when paused or above the limit
       if (await pefundContract.paused()) {
-        alert("Le fonds est actuellement en pause : les dépôts sont temporairement suspendus.");
+        showMessage('error', "Le fonds est actuellement en pause : les dépôts sont temporairement suspendus.");
         return false;
       }
       const maxDeposit = await pefundContract.maxDeposit(account);
       if (formattedAmount.gt(maxDeposit)) {
         const symbol = await assetContract.symbol();
-        alert(`Montant trop élevé : vous pouvez déposer au maximum ${ethers.utils.formatUnits(maxDeposit, decimals)} ${symbol} (limite de dépôt du fonds).`);
+        showMessage('error', `Montant trop élevé : vous pouvez déposer au maximum ${ethers.utils.formatUnits(maxDeposit, decimals)} ${symbol} (limite de dépôt du fonds).`);
         return false;
       }
 
@@ -251,16 +260,16 @@ export const usePEFund = () => {
       const txDeposit = await pefundContract.deposit(formattedAmount, account);
       await txDeposit.wait();
 
-      alert("Dépôt réussi !");
+      showMessage('success', "Dépôt réussi !");
       return true;
     } catch (error: any) {
       console.error("Error during deposit:", error);
       // ethers 5 maps a MetaMask rejection (approve or deposit) to ACTION_REJECTED,
       // but only for "user denied" messages; other wallets surface the raw EIP-1193 code 4001
       if (error?.code === 'ACTION_REJECTED' || error?.code === 4001) {
-        alert("Transaction refusée dans MetaMask : aucun dépôt n'a été effectué.");
+        showMessage('info', "Transaction refusée dans MetaMask : aucun dépôt n'a été effectué.");
       } else {
-        alert("Échec du dépôt (voir la console).");
+        showMessage('error', "Échec du dépôt (voir la console).");
       }
       return false;
     } finally {
@@ -310,7 +319,7 @@ export const usePEFund = () => {
   const checkVaultLiquidity = (netAssets: BigNumber, ctx: Awaited<ReturnType<typeof getWithdrawContext>>): boolean => {
     const gross = grossWithExitFee(netAssets, ctx.exitFeeBp);
     if (gross.lte(ctx.vaultLiquidity)) return true;
-    alert(liquidityErrorMessage(ctx.vaultLiquidity, gross, ctx.assetDecimals, ctx.symbol));
+    showMessage('error', liquidityErrorMessage(ctx.vaultLiquidity, gross, ctx.assetDecimals, ctx.symbol));
     return false;
   };
 
@@ -353,6 +362,7 @@ export const usePEFund = () => {
 
   // Withdraw: "I want exactly X stablecoins back, burn whatever shares needed"
   const withdrawFromFund = async (amount: string) => {
+    clearActionMessage();
     if (!provider || !account) return false;
     setLoading(true);
     try {
@@ -360,14 +370,14 @@ export const usePEFund = () => {
 
       const validation = validateAmount(amount, ctx.assetDecimals);
       if (!validation.ok) {
-        alert(validation.error);
+        showMessage('error', validation.error);
         return false;
       }
       const formattedAmount = validation.value;
 
       // Pre-checks before opening MetaMask (withdrawals are not blocked by pause in the contract)
       if (formattedAmount.gt(ctx.maxAssets)) {
-        alert(`Montant trop élevé : vous pouvez retirer au maximum ${ethers.utils.formatUnits(ctx.maxAssets, ctx.assetDecimals)} ${ctx.symbol} (frais de sortie déduits).`);
+        showMessage('error', `Montant trop élevé : vous pouvez retirer au maximum ${ethers.utils.formatUnits(ctx.maxAssets, ctx.assetDecimals)} ${ctx.symbol} (frais de sortie déduits).`);
         return false;
       }
       if (!checkVaultLiquidity(formattedAmount, ctx)) return false;
@@ -377,11 +387,11 @@ export const usePEFund = () => {
       const tx = await pefundWithSigner.withdraw(formattedAmount, account, account);
       await tx.wait();
 
-      alert("Retrait par montant réussi !");
+      showMessage('success', "Retrait par montant réussi !");
       return true;
     } catch (error) {
       console.error("Error during withdraw:", error);
-      alert("Échec du retrait par montant (voir la console).");
+      showMessage('error', "Échec du retrait par montant (voir la console).");
       return false;
     } finally {
       setLoading(false);
@@ -390,6 +400,7 @@ export const usePEFund = () => {
 
   // Redeem: "I want to burn exactly X shares, give me whatever stablecoins they're worth"
   const redeemShares = async (shares: string) => {
+    clearActionMessage();
     if (!provider || !account) return false;
     setLoading(true);
     try {
@@ -397,14 +408,14 @@ export const usePEFund = () => {
 
       const validation = validateAmount(shares, ctx.shareDecimals);
       if (!validation.ok) {
-        alert(validation.error);
+        showMessage('error', validation.error);
         return false;
       }
       const formattedShares = validation.value;
 
       // Pre-checks before opening MetaMask (maxRedeem is the full share balance in OpenZeppelin 4.9)
       if (formattedShares.gt(ctx.shareBalance)) {
-        alert(`Nombre de parts trop élevé : vous pouvez retirer au maximum ${ethers.utils.formatUnits(ctx.shareBalance, ctx.shareDecimals)} parts GPEF.`);
+        showMessage('error', `Nombre de parts trop élevé : vous pouvez retirer au maximum ${ethers.utils.formatUnits(ctx.shareBalance, ctx.shareDecimals)} parts GPEF.`);
         return false;
       }
       const netAssets: BigNumber = await ctx.pefundContract.previewRedeem(formattedShares);
@@ -415,11 +426,11 @@ export const usePEFund = () => {
       const tx = await pefundWithSigner.redeem(formattedShares, account, account);
       await tx.wait();
 
-      alert("Retrait par parts réussi !");
+      showMessage('success', "Retrait par parts réussi !");
       return true;
     } catch (error) {
       console.error("Error during redeem:", error);
-      alert("Échec du retrait par parts (voir la console).");
+      showMessage('error', "Échec du retrait par parts (voir la console).");
       return false;
     } finally {
       setLoading(false);
@@ -572,6 +583,9 @@ return {
     account,
     provider,
     loading,
+    actionMessage,
+    showMessage,
+    clearActionMessage,
     connectWallet,
     getShareBalance,
     getShareValue,
