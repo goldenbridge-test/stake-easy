@@ -389,9 +389,14 @@ export const usePEFund = () => {
 
       showMessage('success', "Retrait par montant réussi !");
       return true;
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error during withdraw:", error);
-      showMessage('error', "Échec du retrait par montant (voir la console).");
+      // Same rejection detection as depositToFund (ACTION_REJECTED from ethers 5, raw 4001 otherwise)
+      if (error?.code === 'ACTION_REJECTED' || error?.code === 4001) {
+        showMessage('info', "Transaction refusée dans MetaMask : aucun retrait n'a été effectué.");
+      } else {
+        showMessage('error', "Échec du retrait par montant (voir la console).");
+      }
       return false;
     } finally {
       setLoading(false);
@@ -428,9 +433,14 @@ export const usePEFund = () => {
 
       showMessage('success', "Retrait par parts réussi !");
       return true;
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error during redeem:", error);
-      showMessage('error', "Échec du retrait par parts (voir la console).");
+      // Same rejection detection as depositToFund (ACTION_REJECTED from ethers 5, raw 4001 otherwise)
+      if (error?.code === 'ACTION_REJECTED' || error?.code === 4001) {
+        showMessage('info', "Transaction refusée dans MetaMask : aucun retrait n'a été effectué.");
+      } else {
+        showMessage('error', "Échec du retrait par parts (voir la console).");
+      }
       return false;
     } finally {
       setLoading(false);
