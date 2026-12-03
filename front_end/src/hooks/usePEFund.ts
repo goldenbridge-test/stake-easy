@@ -96,6 +96,8 @@ export const usePEFund = () => {
 
     if (window.ethereum) {
       window.ethereum.on('accountsChanged', (accounts: string[]) => {
+        // Connecting from the navbar while on /invest only fires this event: the provider must exist too
+        if (accounts[0]) setProvider(new ethers.providers.Web3Provider(window.ethereum));
         setAccount(accounts[0] || null);
       });
       window.ethereum.on('chainChanged', () => {
