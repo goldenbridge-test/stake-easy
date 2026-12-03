@@ -35,6 +35,7 @@ And more!
 Please install or have installed the following:
 
 - [nodejs and npm](https://nodejs.org/en/download/)
+- [Yarn 1 (classic)](https://classic.yarnpkg.com/en/docs/install)
 - [python](https://www.python.org/downloads/)
 ## Installation
 
@@ -100,8 +101,8 @@ This will do the same thing... but on Kovan.
 ## Front end
 ```bash
 cd front_end
-yarn
-yarn start
+yarn install --frozen-lockfile
+yarn dev
 ```
 and you'll be able to interact with the UI
 

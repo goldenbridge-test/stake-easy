@@ -1,8 +1,8 @@
-created with `create-react-app front_end --template typescript`
+created with Vite, React and TypeScript
 
 To run:
 ```
 cd front_end
-yarn
-yarn start
+yarn install --frozen-lockfile
+yarn dev
 ```
