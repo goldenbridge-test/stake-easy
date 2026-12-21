@@ -89,7 +89,11 @@ String sha256Hex(Uint8List data) {
   while ((padded.length % 64) != 56) {
     padded.addByte(0);
   }
-  final lengthBytes = ByteData(8)..setUint64(0, bitLength);
+  // Deux mots de 32 bits : `setUint64` n'existe pas sur le web (dart2js).
+  final lengthBytes =
+      ByteData(8)
+        ..setUint32(0, bitLength ~/ 0x100000000)
+        ..setUint32(4, bitLength % 0x100000000);
   padded.add(lengthBytes.buffer.asUint8List());
   final bytes = ByteData.sublistView(padded.toBytes());
 
