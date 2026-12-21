@@ -78,6 +78,7 @@ class FeedState {
     this.creators = const {},
     this.tabs = const {},
     this.lastPublishedId,
+    this.unavailable = const {},
   });
 
   /// Toutes les publications connues (API et démonstration), par identifiant.
@@ -93,6 +94,10 @@ class FeedState {
 
   /// Dernière publication rédigée ici : elle entre en scène dans le fil.
   final String? lastPublishedId;
+
+  /// Originaux repartagés que le serveur ne montre plus (supprimés, retirés
+  /// par la modération, auteur bloqué) : la carte le dit.
+  final Set<String> unavailable;
 
   TabFeed tab(FeedTab t) => tabs[t] ?? const TabFeed();
 
@@ -111,9 +116,38 @@ class FeedState {
     return null;
   }
 
+  /// Publications d'un membre, repartages compris (un original partiel, vu
+  /// seulement à travers un repartage, n'y figure pas).
   List<Post> byAuthor(String creatorId) =>
-      posts.where((p) => p.author.id == creatorId && !_isRepostStub(p)).toList()
+      posts.where((p) => p.author.id == creatorId && !p.partial).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  /// Publication à montrer dans la carte d'un repartage de [id] : l'original
+  /// le plus profond connu (un repartage simple renvoie à son original), sans
+  /// aller au-delà de trois niveaux. Null s'il n'est pas (encore) connu.
+  Post? repostTarget(String id) {
+    var post = byId(id);
+    for (var depth = 0; depth < 3 && post != null && post.isSimpleRepost; depth++) {
+      post = byId(post.repostOf!);
+    }
+    return post;
+  }
+
+  /// Publication sur laquelle agit le bouton Repartager de [postId] :
+  /// l'original pour un repartage simple (le backend fait de même).
+  String repostTargetId(String postId) {
+    final post = byId(postId);
+    return post != null && post.isSimpleRepost ? post.repostOf! : postId;
+  }
+
+  /// Ai-je repartagé la publication montrée par [postId] ? Pour mon propre
+  /// repartage simple, oui, même si l'original est encore partiel.
+  bool isRepostedByMe(String postId, String meId) {
+    final post = byId(postId);
+    if (post == null) return false;
+    if (post.isSimpleRepost && post.author.id == meId) return true;
+    return byId(repostTargetId(postId))?.reposted ?? false;
+  }
 
   FeedState copyWith({
     List<Post>? posts,
@@ -122,6 +156,7 @@ class FeedState {
     Map<String, Creator>? creators,
     Map<FeedTab, TabFeed>? tabs,
     String? lastPublishedId,
+    Set<String>? unavailable,
   }) {
     return FeedState(
       posts: posts ?? this.posts,
@@ -130,11 +165,10 @@ class FeedState {
       creators: creators ?? this.creators,
       tabs: tabs ?? this.tabs,
       lastPublishedId: lastPublishedId ?? this.lastPublishedId,
+      unavailable: unavailable ?? this.unavailable,
     );
   }
 }
-
-bool _isRepostStub(Post p) => p.label?.startsWith(repostLabelPrefix) ?? false;
 
 /// Message affichable pour une erreur d'action.
 String feedErrorMessage(Object error) {
@@ -187,8 +221,8 @@ class FeedController extends Notifier<FeedState> {
 
   // --- Fusion des données du serveur ---------------------------------------
 
-  /// Ajoute ou remplace des publications ; un original montré pour un
-  /// repartage (compteurs inconnus) ne remplace jamais la version complète.
+  /// Ajoute ou remplace des publications ; un original partiel (vu à travers
+  /// un repartage) ne remplace jamais la version complète.
   void _merge(Iterable<SocialPost> items) {
     final byId = {for (final p in state.posts) p.id: p};
     final creators = {...state.creators};
@@ -202,15 +236,17 @@ class FeedController extends Notifier<FeedState> {
       }
       for (final post in postsFrom(item)) {
         final existing = byId[post.id];
-        if (existing != null && _isRepostStub(post) && !_isRepostStub(existing)) continue;
+        if (existing != null && post.partial && !existing.partial) continue;
         byId[post.id] = post;
       }
     }
     state = state.copyWith(posts: byId.values.toList(), creators: creators, following: following);
   }
 
-  /// Identifiant affiché pour un élément de liste (l'original d'un repartage).
-  String _displayId(SocialPost p) => postsFrom(p).first.id;
+  /// Identifiant affiché pour un élément de liste : la publication elle-même,
+  /// repartage simple compris (il apparaît même si l'original est déjà dans
+  /// la liste).
+  String _displayId(SocialPost p) => '${p.id}';
 
   void _setTab(FeedTab t, TabFeed Function(TabFeed) change) {
     state = state.copyWith(tabs: {...state.tabs, t: change(state.tab(t))});
@@ -291,28 +327,8 @@ class FeedController extends Notifier<FeedState> {
     final id = before.remoteId;
     if (id == null || call == null) return; // Publication de démonstration.
     try {
-      final fresh = await call(id);
-      // Le serveur renvoie l'état exact (compteurs) ; on garde la mention
-      // d'un repartage affiché.
-      final mapped = postsFrom(fresh).first;
-      _update(
-        postId,
-        (p) => Post(
-          id: p.id,
-          author: mapped.author,
-          createdAt: mapped.createdAt,
-          text: mapped.text,
-          label: p.label,
-          quoteOf: p.quoteOf,
-          comments: mapped.comments,
-          reposts: mapped.reposts,
-          reactions: mapped.reactions,
-          myReaction: mapped.myReaction,
-          reposted: mapped.reposted,
-          saved: mapped.saved,
-          imageUrls: mapped.imageUrls,
-        ),
-      );
+      // Le serveur renvoie l'état exact (compteurs, version complète).
+      _merge([await call(id)]);
     } catch (e) {
       _update(postId, (_) => before);
       rethrow;
@@ -346,24 +362,85 @@ class FeedController extends Notifier<FeedState> {
     );
   }
 
-  /// Repartage simple ; l'annuler supprime mon repartage (le backend renvoie
-  /// le repartage existant quand on repartage deux fois).
+  /// Repartage simple de [postId] (ou de son original), mis en tête de
+  /// Découvrir ; l'annuler supprime mon repartage. Mise à jour immédiate des
+  /// compteurs, annulée si le serveur refuse.
   Future<void> toggleRepost(String postId) {
-    final reposted = state.byId(postId)?.reposted ?? false;
+    final targetId = state.repostTargetId(postId);
+    final target = state.byId(targetId);
+    final me = ref.read(meCreatorProvider).id;
+    final reposted = state.isRepostedByMe(postId, me);
     final api = ref.read(socialServiceProvider);
     return _optimistic(
-      postId,
-      (p) => p.copyWith(reposted: !reposted, reposts: p.reposts + (reposted ? -1 : 1)),
-      (id) async {
-        if (!reposted) {
-          await api.repost(id);
-        } else {
-          final mine = await api.repost(id);
-          await api.deletePost(mine.id);
-        }
-        return api.post(id);
+      targetId,
+      (p) => p.copyWith(
+        reposted: !reposted,
+        reposts: (p.reposts + (reposted ? -1 : 1)).clamp(0, 1 << 31),
+      ),
+      target?.remoteId == null
+          ? null
+          : (id) async {
+            final mine = await api.repost(id);
+            if (!reposted) {
+              _merge([mine]);
+              final mineId = '${mine.id}';
+              _setTab(
+                FeedTab.recommended,
+                (s) => s.copyWith(ids: [mineId, ...s.ids.where((x) => x != mineId)]),
+              );
+              state = state.copyWith(lastPublishedId: mineId);
+            } else {
+              await api.deletePost(mine.id);
+              _drop({'${mine.id}'});
+            }
+            return api.post(id);
+          },
+    );
+  }
+
+  /// Retire des publications du pool et des onglets (repartage annulé).
+  void _drop(Set<String> ids) {
+    state = state.copyWith(
+      posts: [
+        for (final p in state.posts)
+          if (!ids.contains(p.id)) p,
+      ],
+      tabs: {
+        for (final e in state.tabs.entries)
+          e.key: e.value.copyWith(
+            ids: [
+              for (final id in e.value.ids)
+                if (!ids.contains(id)) id,
+            ],
+          ),
       },
     );
+  }
+
+  // --- Originaux des repartages : chargés une fois, à la demande -----------
+
+  /// Identifiants déjà demandés (ou en cours) : jamais deux appels pour le
+  /// même original, même si la carte est reconstruite.
+  final _fullRequested = <String>{};
+
+  /// Charge la version complète (images, compteurs) d'un original partiel,
+  /// une seule fois par session ; un 404 le marque indisponible.
+  Future<void> ensureFull(String postId) async {
+    final post = state.byId(postId);
+    final id = int.tryParse(postId);
+    if (id == null || (post != null && !post.partial)) return;
+    if (!_fullRequested.add(postId)) return;
+    try {
+      _merge([await ref.read(socialServiceProvider).post(id)]);
+    } on ApiException catch (e) {
+      if (e.isNotFound) {
+        state = state.copyWith(unavailable: {...state.unavailable, postId});
+      } else {
+        _fullRequested.remove(postId); // Nouvel essai au prochain affichage.
+      }
+    } catch (_) {
+      _fullRequested.remove(postId);
+    }
   }
 
   void vote(String postId, int option) =>
@@ -557,9 +634,27 @@ class FeedController extends Notifier<FeedState> {
     _merge((await ref.read(socialServiceProvider).posts(mine: true)).items);
   }
 
-  /// Publie (texte) en tête de Découvrir ; renvoie l'identifiant créé.
-  Future<String> publish({required String text}) async {
-    final created = await ref.read(socialServiceProvider).createPost(content: text.trim());
+  /// Publie (texte, images déjà envoyées par leurs clés) en tête de
+  /// Découvrir ; renvoie l'identifiant créé. Avec [repostOf], c'est un
+  /// repartage avec texte : sans image, par la route `repost/` (elle prévient
+  /// l'auteur de l'original et vérifie les blocages) ; avec images, par
+  /// `POST posts/` et `repost_of`, seule route qui les accepte.
+  Future<String> publish({
+    required String text,
+    List<String> imageKeys = const [],
+    String? repostOf,
+  }) async {
+    final api = ref.read(socialServiceProvider);
+    final original = int.tryParse(repostOf ?? '');
+    final content = text.trim();
+    final created =
+        original != null && imageKeys.isEmpty
+            ? await api.repost(original, content: content)
+            : await api.createPost(content: content, imageKeys: imageKeys, repostOf: original);
+    if (original != null) {
+      // Compteur de repartages de l'original à jour, sans bloquer.
+      unawaited(api.post(original).then((p) => _merge([p]), onError: (_) {}));
+    }
     _merge([created]);
     final id = '${created.id}';
     _setTab(FeedTab.recommended, (s) => s.copyWith(ids: [id, ...s.ids.where((x) => x != id)]));

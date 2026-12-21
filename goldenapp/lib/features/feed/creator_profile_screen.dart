@@ -114,7 +114,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
     final pinned = posts.where((p) => p.id == creator.pinnedPostId).toList();
     final shown = switch (_segment) {
       _Segment.all => [...pinned, ...posts.where((p) => p.id != creator.pinnedPostId)],
-      _Segment.quotes => posts.where((p) => p.quoteOf != null).toList(),
+      _Segment.quotes => posts.where((p) => p.repostOf != null && !p.isSimpleRepost).toList(),
       _Segment.videos => posts.where((p) => p.media?.kind == MediaKind.video).toList(),
     };
     final top = MediaQuery.paddingOf(context).top;

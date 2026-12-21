@@ -15,8 +15,10 @@ import 'widgets/creator_avatar.dart';
 import 'widgets/feed_text.dart';
 import 'widgets/post_action_bar.dart';
 import 'widgets/post_content.dart';
+import 'widgets/post_images.dart';
 import 'widgets/post_tile.dart';
 import 'widgets/reaction_picker.dart';
+import 'widgets/repost_card.dart';
 
 /// Détail d'une publication : contenu complet, actions, champ de réponse, réponses.
 class PostDetailScreen extends ConsumerStatefulWidget {
@@ -162,8 +164,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                 ),
       );
     }
-    final quoted =
-        post.quoteOf == null ? null : ref.watch(feedProvider.select((s) => s.byId(post.quoteOf!)));
+    final simple = post.isSimpleRepost;
     final feed = ref.read(feedProvider.notifier);
 
     return Scaffold(
@@ -184,21 +185,43 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _AuthorRow(post: post),
-                if (post.label case final label?) ...[const SizedBox(height: 10), PostLabel(label)],
-                const SizedBox(height: 12),
-                if (post.media case final media?) ...[
-                  PostMediaView(media: media),
-                  const SizedBox(height: 14),
-                ],
-                PostText(post.text, size: 16),
-                if (post.imageUrls.isNotEmpty) ...[
+                if (simple) ...[
+                  // Repartage simple : qui a repartagé, puis l'original.
+                  Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.arrow_2_squarepath,
+                        size: 16,
+                        color: context.palette.textMuted,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: RepostedByLine(post: post, trailing: PostMoreButton(post: post)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  RepostCard(originalId: post.repostOf!, prominent: true),
+                ] else ...[
+                  _AuthorRow(post: post),
+                  if (post.label case final label?) ...[
+                    const SizedBox(height: 10),
+                    PostLabel(label),
+                  ],
                   const SizedBox(height: 12),
-                  PostImages(urls: post.imageUrls),
-                ],
-                if (quoted != null) ...[
-                  const SizedBox(height: 12),
-                  QuotedPost(post: quoted, onTap: () => openPost(context, quoted.id)),
+                  if (post.media case final media?) ...[
+                    PostMediaView(media: media),
+                    const SizedBox(height: 14),
+                  ],
+                  PostText(post.text, size: 16),
+                  if (post.imageUrls.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    PostImages(urls: post.imageUrls),
+                  ],
+                  if (post.repostOf case final original?) ...[
+                    const SizedBox(height: 12),
+                    RepostCard(originalId: original),
+                  ],
                 ],
                 if (post.poll case final poll?) ...[
                   const SizedBox(height: 12),

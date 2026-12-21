@@ -24,11 +24,12 @@ void openCreatorSpace(BuildContext context) {
   Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreatorSpaceScreen()));
 }
 
-/// Ouvre la rédaction ; renvoie true si une publication a été postée.
-Future<bool> openCompose(BuildContext context) async {
-  final published = await Navigator.of(
-    context,
-  ).push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => const ComposeScreen()));
+/// Ouvre la rédaction (avec [repostOf] : repartage avec un texte) ; renvoie
+/// true si une publication a été postée.
+Future<bool> openCompose(BuildContext context, {String? repostOf}) async {
+  final published = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(fullscreenDialog: true, builder: (_) => ComposeScreen(repostOf: repostOf)),
+  );
   return published ?? false;
 }
 

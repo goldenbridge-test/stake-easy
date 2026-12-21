@@ -11,11 +11,12 @@ import '../../../shared/utils/motion.dart';
 import '../feed_navigation.dart';
 import '../feed_providers.dart';
 import '../models/feed_models.dart';
-import '../social_mapping.dart';
 import 'creator_avatar.dart';
 import 'feed_text.dart';
 import 'post_action_bar.dart';
 import 'post_content.dart';
+import 'post_images.dart';
+import 'repost_card.dart';
 
 /// Publication dans une liste : avatar à gauche, colonne de contenu décalée,
 /// barre d'actions en pied. Toucher la publication ouvre le détail.
@@ -32,9 +33,9 @@ class PostTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final quoted =
-        post.quoteOf == null ? null : ref.watch(feedProvider.select((s) => s.byId(post.quoteOf!)));
     void openAuthor() => openCreator(context, post.author.id);
+    void openComments() => openPost(context, post.id, focusReply: true);
+    final simple = post.isSimpleRepost;
 
     final tile = Material(
       color: context.palette.bg,
@@ -46,57 +47,86 @@ class PostTile extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (pinned) const _PinnedLabel(),
-              if (post.label case final label? when label.startsWith(repostLabelPrefix))
-                _RepostedLabel(label),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  CreatorAvatar(creator: post.author, onTap: openAuthor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        PostHeader(post: post, onAuthorTap: openAuthor),
-                        const SizedBox(height: 2),
-                        PostText(post.text, maxLines: 6),
-                        if (post.imageUrls.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          PostImages(urls: post.imageUrls),
-                        ],
-                        if (post.media case final media?) ...[
-                          const SizedBox(height: 10),
-                          PostMediaView(media: media),
-                        ],
-                        if (quoted != null) ...[
-                          const SizedBox(height: 10),
-                          QuotedPost(post: quoted, onTap: () => openPost(context, quoted.id)),
-                        ],
-                        if (post.poll case final poll?) ...[
-                          const SizedBox(height: 10),
-                          PollView(
-                            poll: poll,
-                            onVote: (i) => ref.read(feedProvider.notifier).vote(post.id, i),
-                          ),
-                        ],
-                        if (post.trade case final trade?) ...[
-                          const SizedBox(height: 10),
-                          TradeCardView(trade: trade),
-                        ],
-                        if (post.coins.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          CoinChips(coins: post.coins),
-                        ],
-                        const SizedBox(height: 2),
-                        PostActionBar(
-                          post: post,
-                          onComment: () => openPost(context, post.id, focusReply: true),
+              if (simple)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // L'icône prend la place de l'avatar : la carte s'aligne
+                    // sur la colonne de contenu des autres publications.
+                    SizedBox(
+                      width: 36,
+                      height: 28,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Icon(
+                          CupertinoIcons.arrow_2_squarepath,
+                          size: 16,
+                          color: context.palette.textMuted,
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          RepostedByLine(post: post, trailing: PostMoreButton(post: post)),
+                          const SizedBox(height: 4),
+                          RepostCard(originalId: post.repostOf!, prominent: true),
+                          const SizedBox(height: 2),
+                          PostActionBar(post: post, onComment: openComments),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CreatorAvatar(creator: post.author, onTap: openAuthor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          PostHeader(post: post, onAuthorTap: openAuthor),
+                          const SizedBox(height: 2),
+                          PostText(post.text, maxLines: 6),
+                          if (post.imageUrls.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            PostImages(urls: post.imageUrls),
+                          ],
+                          if (post.media case final media?) ...[
+                            const SizedBox(height: 10),
+                            PostMediaView(media: media),
+                          ],
+                          if (post.repostOf case final original?) ...[
+                            const SizedBox(height: 10),
+                            RepostCard(originalId: original),
+                          ],
+                          if (post.poll case final poll?) ...[
+                            const SizedBox(height: 10),
+                            PollView(
+                              poll: poll,
+                              onVote: (i) => ref.read(feedProvider.notifier).vote(post.id, i),
+                            ),
+                          ],
+                          if (post.trade case final trade?) ...[
+                            const SizedBox(height: 10),
+                            TradeCardView(trade: trade),
+                          ],
+                          if (post.coins.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            CoinChips(coins: post.coins),
+                          ],
+                          const SizedBox(height: 2),
+                          PostActionBar(post: post, onComment: openComments),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -160,8 +190,7 @@ class PostHeader extends StatelessWidget {
                   children: [
                     ConstrainedBox(constraints: BoxConstraints(maxWidth: nameMax), child: name),
                     Text(age, maxLines: 1, softWrap: false, style: FeedText.meta(context)),
-                    if (post.label case final label?
-                        when labelMax >= 48 && !label.startsWith(repostLabelPrefix)) ...[
+                    if (post.label case final label? when labelMax >= 48) ...[
                       const SizedBox(width: 8),
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: labelMax),
@@ -358,39 +387,6 @@ Future<ReportReason?> showReportReasonSheet(BuildContext context) {
           ),
         ),
   );
-}
-
-/// « ↻ Repartagé par … » au-dessus d'un original montré pour un repartage.
-class _RepostedLabel extends StatelessWidget {
-  const _RepostedLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = context.palette.textMuted;
-    return Padding(
-      padding: const EdgeInsets.only(left: 27, bottom: 6),
-      child: Row(
-        children: [
-          Icon(CupertinoIcons.arrow_2_squarepath, size: 15, color: muted),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.ibmPlexSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: muted,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _PinnedLabel extends StatelessWidget {

@@ -8,7 +8,6 @@ import '../../../app_theme.dart';
 import '../../../shared/utils/formatters.dart';
 import '../../../shared/utils/motion.dart';
 import '../models/feed_models.dart';
-import 'creator_avatar.dart';
 import 'feed_text.dart';
 
 final _tokenPattern = RegExp(r'(\$[A-Za-z]{2,10}\b|#[\wÀ-ÿ]+)');
@@ -393,65 +392,6 @@ class _QuoteFrame extends StatelessWidget {
   }
 }
 
-/// Publication citée, encadrée d'un filet.
-class QuotedPost extends StatelessWidget {
-  const QuotedPost({super.key, required this.post, this.onTap});
-
-  final Post post;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Ink(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: context.palette.hairline),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CreatorAvatar(creator: post.author, size: 20),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      post.author.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: FeedText.name(context, size: 13.5),
-                    ),
-                  ),
-                  Text(
-                    ' · ${formatRelativeShort(post.createdAt)}',
-                    style: FeedText.meta(context, size: 13),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text.rich(
-                postSpans(
-                  post.text,
-                  FeedText.body(context, size: 14),
-                  FeedText.link(context, size: 14),
-                ),
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Trade partagé, une seule ligne discrète : « Achat SOL/USDT · Total 1 240,50 USDT ».
 class TradeCardView extends StatelessWidget {
   const TradeCardView({super.key, required this.trade});
@@ -671,45 +611,6 @@ class _PollOption extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Images d'une publication du backend : une pleine largeur, ou une grille
-/// de 2 colonnes, coins arrondis 8 ; repli gris si l'image ne charge pas.
-class PostImages extends StatelessWidget {
-  const PostImages({super.key, required this.urls});
-
-  final List<String> urls;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    Widget tile(String url) => ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: ColoredBox(
-        color: p.surface2,
-        child: Image.network(
-          url,
-          fit: BoxFit.cover,
-          semanticLabel: 'Image de la publication',
-          errorBuilder:
-              (_, __, ___) => Center(
-                child: Icon(CupertinoIcons.photo, color: p.textMuted, size: 28),
-              ),
-        ),
-      ),
-    );
-    if (urls.length == 1) {
-      return AspectRatio(aspectRatio: 16 / 10, child: tile(urls.first));
-    }
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 4,
-      crossAxisSpacing: 4,
-      children: [for (final u in urls) tile(u)],
     );
   }
 }

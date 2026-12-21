@@ -29,6 +29,17 @@ class PostActionBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final feed = ref.read(feedProvider.notifier);
     final reaction = post.myReaction;
+    // Repartager agit sur l'original d'un repartage simple : son état et son
+    // compteur s'affichent.
+    final me = ref.watch(meCreatorProvider).id;
+    final reposted = ref.watch(feedProvider.select((s) => s.isRepostedByMe(post.id, me)));
+    final reposts = ref.watch(
+      feedProvider.select((s) => s.byId(s.repostTargetId(post.id))?.reposts ?? post.reposts),
+    );
+    // Original que le serveur ne montre plus : rien à repartager.
+    final gone = ref.watch(
+      feedProvider.select((s) => s.unavailable.contains(s.repostTargetId(post.id))),
+    );
     final items = <Widget>[
       if (onComment != null)
         _slot(
@@ -41,14 +52,14 @@ class PostActionBar extends ConsumerWidget {
           ),
         ),
       _slot(
-        post.reposts,
+        reposts,
         _ActionItem(
           icon: CupertinoIcons.arrow_2_squarepath,
-          count: post.reposts,
-          active: post.reposted,
+          count: reposts,
+          active: reposted,
           activeColor: context.palette.up,
-          label: post.reposted ? 'Annuler le repartage' : 'Repartager',
-          onTap: () => runFeedAction(context, () => feed.toggleRepost(post.id)),
+          label: reposted ? 'Repartagé, options de repartage' : 'Repartager',
+          onTap: gone ? null : () => showRepostSheet(context, post, reposted: reposted),
         ),
       ),
       _slot(
@@ -238,4 +249,59 @@ class _ViewsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ViewsPainter old) => old.color != color;
+}
+
+/// Feuille du bouton Repartager : repartage immédiat (ou son annulation) et
+/// repartage avec un texte, qui ouvre la rédaction avec l'original en carte.
+Future<void> showRepostSheet(BuildContext context, Post post, {required bool reposted}) {
+  HapticFeedback.selectionClick();
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final feed = container.read(feedProvider.notifier);
+      final targetId = container.read(feedProvider).repostTargetId(post.id);
+      final remote = int.tryParse(targetId) != null;
+      Widget option(IconData icon, String title, String subtitle, VoidCallback onTap) => ListTile(
+        minTileHeight: 56,
+        leading: Icon(icon, color: sheetContext.palette.text, size: 22),
+        title: Text(title, style: FeedText.name(sheetContext)),
+        subtitle: Text(subtitle, style: FeedText.meta(sheetContext)),
+        onTap: () {
+          Navigator.of(sheetContext).pop();
+          onTap();
+        },
+      );
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (reposted)
+              option(
+                CupertinoIcons.arrow_uturn_left,
+                'Annuler le repartage',
+                'Retire votre repartage du fil et de votre profil.',
+                () => runFeedAction(context, () => feed.toggleRepost(post.id)),
+              )
+            else
+              option(
+                CupertinoIcons.arrow_2_squarepath,
+                'Repartager',
+                'Tout de suite, sans texte.',
+                () => runFeedAction(context, () => feed.toggleRepost(post.id)),
+              ),
+            if (remote)
+              option(
+                CupertinoIcons.pencil,
+                'Repartager avec un texte',
+                'Votre avis au-dessus de la publication.',
+                () => openCompose(context, repostOf: targetId),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
 }

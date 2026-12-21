@@ -25,34 +25,33 @@ Creator creatorFrom(SocialAuthor a) {
   );
 }
 
-/// Mention posée sur l'original montré à la place d'un repartage simple.
-const repostLabelPrefix = 'Repartagé par ';
-
-/// Publication affichée (premier élément). Un repartage simple montre
-/// l'original (mêmes actions, compteurs inconnus : le backend ne les renvoie
-/// pas pour l'original) avec la mention « Repartagé par … » ; une citation
-/// garde son texte et pointe vers l'original ([Post.quoteOf]), renvoyé en
-/// second pour le pool.
+/// Publications à ranger dans le pool pour un élément de l'API : la
+/// publication elle-même (le repartage reste MA publication, qu'il ait un
+/// texte ou non), puis l'original qu'elle repartage, en version partielle
+/// (`repost_of_post` n'a ni images ni compteurs) : une version complète déjà
+/// connue n'est jamais remplacée par elle.
 List<Post> postsFrom(SocialPost p) {
   final original = p.repostOfPost;
-  if (original != null && p.isSimpleRepost) {
-    return [_post(original, label: '$repostLabelPrefix${p.author.displayName}')];
-  }
   return [
-    _post(p, quoteOf: original == null ? null : '${original.id}'),
-    if (original != null) _post(original),
+    _post(p, repostOf: p.repostOfId == null ? null : '${p.repostOfId}'),
+    if (original != null)
+      _post(
+        original,
+        repostOf: original.repostOfId == null ? null : '${original.repostOfId}',
+        partial: true,
+      ),
   ];
 }
 
-Post _post(SocialPost p, {String? label, String? quoteOf}) {
+Post _post(SocialPost p, {String? repostOf, bool partial = false}) {
   final liked = p.isLiked;
   return Post(
     id: '${p.id}',
     author: creatorFrom(p.author),
     createdAt: p.createdAt ?? DateTime.now(),
     text: p.content,
-    label: label,
-    quoteOf: quoteOf,
+    repostOf: repostOf,
+    partial: partial,
     comments: p.commentsCount,
     reposts: p.repostsCount,
     // Le backend ne connaît que J'aime : les autres réactions n'existent pas.

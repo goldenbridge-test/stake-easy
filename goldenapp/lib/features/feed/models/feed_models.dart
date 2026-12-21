@@ -120,7 +120,8 @@ class Post {
     this.trade,
     this.coins = const [],
     this.poll,
-    this.quoteOf,
+    this.repostOf,
+    this.partial = false,
     this.isNews = false,
     this.comments = 0,
     this.reposts = 0,
@@ -145,8 +146,13 @@ class Post {
   final List<CoinTag> coins;
   final Poll? poll;
 
-  /// Publication citée (identifiant), affichée encadrée.
-  final String? quoteOf;
+  /// Publication repartagée (identifiant), affichée dans une carte sous mon
+  /// texte. Sans texte ni image, c'est un repartage simple ([isSimpleRepost]).
+  final String? repostOf;
+
+  /// Original vu à travers un repartage : l'API n'en donne ni les images ni
+  /// les compteurs. Une version complète le remplace dès qu'elle est chargée.
+  final bool partial;
   final bool isNews;
   final int comments;
   final int reposts;
@@ -163,6 +169,9 @@ class Post {
 
   /// Identifiant backend, null pour une publication fictive (Actualités).
   int? get remoteId => int.tryParse(id);
+
+  /// Repartage simple : « X a repartagé » au-dessus de l'original.
+  bool get isSimpleRepost => repostOf != null && text.trim().isEmpty && imageUrls.isEmpty;
 
   int get reactionCount => reactions.values.fold(0, (a, b) => a + b) + (myReaction == null ? 0 : 1);
 
@@ -194,7 +203,8 @@ class Post {
       trade: trade,
       coins: coins,
       poll: poll ?? this.poll,
-      quoteOf: quoteOf,
+      repostOf: repostOf,
+      partial: partial,
       isNews: isNews,
       comments: comments ?? this.comments,
       reposts: reposts ?? this.reposts,

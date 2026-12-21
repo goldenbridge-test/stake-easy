@@ -261,7 +261,7 @@ abstract final class FeedMockData {
             'Ce qu\'un validateur coûte vraiment par mois : serveur, sauvegarde, '
             'surveillance, et le temps passé à mettre à jour. Le rendement brut affiché '
             'n\'inclut aucun de ces postes.',
-        quoteOf: 'p6',
+        repostOf: 'p6',
         reposts: 3,
         views: 1800,
         reactions: const {Reaction.like: 31, Reaction.insightful: 9},
