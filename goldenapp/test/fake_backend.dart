@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,11 +8,13 @@ import 'package:goldenapp/app_theme.dart';
 import 'package:goldenapp/core/api/api_client.dart';
 import 'package:goldenapp/core/api/token_storage.dart';
 import 'package:goldenapp/core/providers/providers.dart';
+import 'package:goldenapp/core/services/social_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// Réponse d'une route du faux backend.
-typedef FakeHandler = http.Response Function(http.Request request);
+/// Réponse d'une route du faux backend (différable pour observer un état
+/// intermédiaire).
+typedef FakeHandler = FutureOr<http.Response> Function(http.Request request);
 
 /// Backend Django simulé : routes `"MÉTHODE /chemin/"` (sans `/api`, sans
 /// paramètres de requête) -> réponse JSON. Les requêtes reçues sont gardées
@@ -45,13 +48,17 @@ class FakeBackend {
     requests.add(request);
     final handler = _routes['${request.method} ${_path(request)}'];
     if (handler == null) return jsonResponse({'detail': 'Introuvable.'}, 404);
-    return handler(request);
+    return await handler(request);
   });
 
+  /// Le PUT présigné passe aussi par [client] (hôte `upload.test`).
   List<Override> get overrides => [
     tokenStorageProvider.overrideWithValue(storage),
     apiClientProvider.overrideWithValue(
       ApiClient(baseUrl: 'http://test/api', tokenStorage: storage, httpClient: client),
+    ),
+    socialServiceProvider.overrideWith(
+      (ref) => SocialService(ref.watch(apiClientProvider), uploadClient: client),
     ),
   ];
 }
@@ -329,13 +336,17 @@ Map<String, dynamic> socialPost(
   int comments = 0,
   bool bookmarked = false,
   Map<String, dynamic>? repostOf,
+  List<String> images = const [],
 }) => {
   'id': id,
   'author': author,
   'content': content,
   'repost_of': repostOf?['id'],
   'repost_of_post': repostOf,
-  'images': const [],
+  'images': [
+    for (var i = 0; i < images.length; i++)
+      {'id': id * 10 + i, 'image': images[i], 'created_at': '2026-11-30T09:00:00Z'},
+  ],
   'created_at': '2026-11-30T09:00:00Z',
   'likes_count': likes,
   'bookmarks_count': bookmarked ? 1 : 0,
@@ -417,6 +428,19 @@ void addSocialRoutes(FakeBackend backend) {
       }),
     )
     ..handle('GET', '/social/posts/101/', (_) => jsonResponse(camillePost()))
+    // Original repartagé par 103 : version complète (images, compteurs),
+    // chargée à part par la carte du repartage.
+    ..on('GET', '/social/posts/104/', {
+      ...socialPost(
+        104,
+        camilleAuthor,
+        'Zone de support validée sur \$ETH.',
+        likes: 12,
+        images: [mediaUrl('social/posts/21/eth.jpg')],
+      ),
+      'reposts_count': 1,
+      'is_reposted': true,
+    })
     ..handle('POST', '/social/posts/101/like/', (_) {
       liked = true;
       return jsonResponse(camillePost());
@@ -455,7 +479,16 @@ void addSocialRoutes(FakeBackend backend) {
     })
     ..handle('POST', '/social/posts/', (r) {
       final body = jsonDecode(r.body) as Map<String, dynamic>;
-      return jsonResponse(socialPost(200, meAuthor, body['content'] as String), 201);
+      final keys = (body['image_keys'] as List?)?.cast<String>() ?? const [];
+      return jsonResponse(
+        socialPost(
+          200,
+          meAuthor,
+          body['content'] as String,
+          images: [for (final k in keys) mediaUrl(k)],
+        ),
+        201,
+      );
     })
     ..handle(
       'GET',
@@ -508,4 +541,49 @@ void addSocialRoutes(FakeBackend backend) {
         },
       ],
     });
+}
+
+// --- Stockage (envoi présigné des images) -----------------------------------
+
+/// URL publique d'une clé de stockage (forme de `PostImageSerializer`).
+String mediaUrl(String key) => 'http://test/media/$key';
+
+/// Routes `storage/uploads/` : presign (URL de PUT sur `upload.test`), PUT,
+/// complete. Sans stockage objet ([available] faux), presign répond 503 comme
+/// le backend avec `USE_S3=False`. [put] remplace la réponse du PUT.
+void addStorageRoutes(FakeBackend backend, {bool available = true, FakeHandler? put}) {
+  if (!available) {
+    backend.on('POST', '/storage/uploads/presign/', {
+      'detail': 'Object storage is not configured.',
+    }, status: 503);
+    return;
+  }
+  var next = 0;
+  final keys = <int, String>{};
+  backend
+    ..handle('POST', '/storage/uploads/presign/', (r) {
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      final id = ++next;
+      final ext = switch (body['content_type']) {
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        _ => 'jpg',
+      };
+      keys[id] = 'social/posts/7/img$id.$ext';
+      return jsonResponse({
+        'upload_id': id,
+        'key': keys[id],
+        'method': 'PUT',
+        'url': 'http://upload.test/uploads/$id',
+        'headers': {'Content-Type': body['content_type']},
+        'expires_in': 900,
+      });
+    })
+    ..handle('POST', '/storage/uploads/complete/', (r) {
+      final id = (jsonDecode(r.body) as Map<String, dynamic>)['upload_id'] as int;
+      return jsonResponse({'upload_id': id, 'key': keys[id], 'status': 'ready'});
+    });
+  for (var id = 1; id <= 12; id++) {
+    backend.handle('PUT', '/uploads/$id', put ?? (_) => http.Response('', 200));
+  }
 }

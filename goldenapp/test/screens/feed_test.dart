@@ -68,7 +68,7 @@ void main() {
     await tester.drag(find.byType(NestedScrollView), const Offset(0, -3000));
     await settle(tester);
     expect(backend.calls('GET', '/social/posts/feed/').last.url.queryParameters['cursor'], 'c2');
-    expect(find.textContaining('Repartagé par Mouhsine Golden'), findsOneWidget);
+    expect(_rich('Mouhsine Golden a repartagé'), findsOneWidget);
   });
 
   testWidgets('J\'aime : mise à jour immédiate puis confirmée par l\'API', (tester) async {
