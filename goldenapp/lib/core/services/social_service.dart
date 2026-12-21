@@ -42,14 +42,21 @@ class SocialService {
   Future<SocialPost> post(int id) async =>
       SocialPost.fromJson(toMap(await _api.get('/social/posts/$id/')));
 
+  /// Nouvelle publication ; avec [repostOf], elle cite cette publication
+  /// (le serializer accepte alors aussi des images).
   Future<SocialPost> createPost({
     required String content,
     List<String> imageKeys = const [],
+    int? repostOf,
   }) async => SocialPost.fromJson(
     toMap(
       await _api.post(
         '/social/posts/',
-        body: {'content': content, if (imageKeys.isNotEmpty) 'image_keys': imageKeys},
+        body: {
+          'content': content,
+          if (imageKeys.isNotEmpty) 'image_keys': imageKeys,
+          if (repostOf != null) 'repost_of': repostOf,
+        },
       ),
     ),
   );
