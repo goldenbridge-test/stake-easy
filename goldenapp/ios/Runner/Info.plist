@@ -43,6 +43,10 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>GoldenBridge ouvre vos photos pour que vous puissiez joindre des images à vos publications.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>GoldenBridge utilise l'appareil photo pour prendre une photo à joindre à une publication.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>
