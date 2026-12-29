@@ -572,25 +572,41 @@ brownie run scripts/test_deployment.py --network sepolia
 
 ### 3. Mise à Jour du Front-End
 
-```typescript
-// front_end/src/helper-config.json
-{
-  "sepolia": {
-    "GoldenToken": "0x1E80FA92066E96d7B2D1776A065165Cb8e7Ad300",
-    "TokenFarm": "0x00307df619c9A812bD934ecf22225386b606BAF1",
-    "LoanFactory": "0x2AEbc856b27E8565035f386e77D3Aab931e5d694",
-    "GoldenPEFund": "0x35843c4B5836883093350653617b4983D33f8A2B",
-    "blockExplorerUrl": "https://sepolia.etherscan.io"
-  },
-  "mainnet": {
-    "GoldenToken": "0x...",
-    "TokenFarm": "0x...",
-    "LoanFactory": "0x...",
-    "GoldenPEFund": "0x...",
-    "blockExplorerUrl": "https://etherscan.io"
-  }
-}
+`scripts/deploy.py` lance `update_front_end()` à la fin du déploiement. Cette fonction remplace dans `front_end/src/` :
+
+- `chain-info/` : les ABIs, copiées depuis `build/contracts/`
+- `chain-info/map.json` : les adresses, copiées depuis `build/deployments/map.json` (la plus récente en premier)
+- `contracts/` et `brownie-config-json.json`
+
+**1. Avant de déployer (manuel, si `build/deployments/map.json` n'existe pas)**
+
+`build/` n'est pas versionné. Sans ce fichier, par exemple sur un nouveau clone, le `map.json` du front est écrasé et l'historique des adresses est perdu. Le recréer à partir de la version du front :
+
+```bash
+mkdir -p build/deployments
+cp -n front_end/src/chain-info/map.json build/deployments/map.json
 ```
+
+**2. Mettre à jour le front**
+
+```bash
+# Déploie et met à jour le front
+brownie run scripts/deploy.py --network sepolia
+
+# Ou, si les contrats ont été déployés avec un autre script : met à jour le front seulement
+brownie run scripts/update_front_end.py --network sepolia
+```
+
+L'avertissement sur la copie d'`ERC20.json` n'est pas bloquant : le front n'utilise pas ce fichier.
+
+**3. Vérifier et compléter (manuel)**
+
+- `git diff front_end/src/chain-info/map.json` : la nouvelle adresse doit être en première position sous `"11155111"` (Sepolia), et les anciennes doivent être conservées.
+- `/invest` lit la première adresse `GoldenPEFund` de Sepolia dans `map.json`. Mettre aussi à jour l'adresse de secours dans `front_end/src/constants/pefund.ts`.
+- `/staking` n'utilise pas `map.json` : ses adresses sont écrites en dur dans `front_end/src/hooks/useWeb3.ts` et `front_end/src/constants/tokens.ts`.
+- Commiter les fichiers modifiés dans `front_end/src/`.
+
+Le front ne gère que Sepolia pour l'instant : un déploiement sur Mainnet demande aussi de modifier son code.
 
 ---
 
