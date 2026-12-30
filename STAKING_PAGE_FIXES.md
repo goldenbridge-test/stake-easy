@@ -13,7 +13,7 @@ Or une transaction envoyée à une adresse vide réussit sans rien faire : la pa
 « Félicitations ! Tokens stakés avec succès » alors que rien n'était staké.
 
 La page utilise maintenant les contrats de `map.json` et n'affiche que des données lues sur la blockchain,
-sauf les trois valeurs de la section « En attente de décision ».
+sauf l'APY, le minimum et le délai de 24 h (voir « Décisions de Hospice »).
 
 ## Où se trouve quoi
 
@@ -39,8 +39,7 @@ sauf les trois valeurs de la section « En attente de décision ».
 | Historique fictif, faux liens | Événements `TokenStaked` et `TokenUnstaked`, liens Etherscan | Vraies données |
 | Erreur de lecture affichée « 0 » | « — » ou un message, avec « Réessayer » | Un faux zéro fait croire que les fonds ont disparu |
 
-Retirés, car rien dans le contrat ne leur correspond : l'action « Claimed », la pagination et la colonne
-« Status » (Ready / Cooldown).
+Retirées, car rien dans le contrat ne leur correspond : l'action « Claimed » et la pagination.
 
 ### Transactions
 
@@ -62,25 +61,13 @@ Retirés, car rien dans le contrat ne leur correspond : l'action « Claimed », 
 | Sélecteur sans nom | Aucun token choisi au départ | GLD sélectionné par défaut |
 | Blocs gris sans fin | Ils attendaient une connexion qui pouvait ne jamais venir | Affichés seulement pendant une lecture, 15 secondes maximum par lecture |
 
-## En attente de décision
-
-### APY, minimum et délai de 24 h
-
-La page affiche toujours, **sans changement** :
-
-- « Minimum stake: 0.01 ETH »
-- « Cooldown period: 24 hours », et la case à cocher obligatoire
-- « Current APY: 12.5% »
-
-**`TokenFarm.sol` n'applique aucune de ces règles** : il accepte tout montant supérieur à zéro, permet de
-retirer immédiatement et ne calcule pas d'APY. Hospice doit décider s'il faut les retirer.
-Dans `Staking.tsx`, un commentaire `TODO` signale l'endroit.
+## Décisions de Hospice
 
 ### Déploiement officiel
 
-La page utilise ces contrats Sepolia, à confirmer par Hospice :
+C'est celui de sa branche `update-smartcontract`. Vérifié le 30/12/2026 : `map.json` y est identique au nôtre.
 
-| Contrat | Adresse |
+| Contrat (Sepolia) | Adresse |
 |---|---|
 | TokenFarm | `0xAefFB926C550f03852D9483494133573d1C7cBaD` |
 | GoldenToken | `0xd7B33bAAe30Bae3536611C5Df7996803c149644f` |
@@ -88,17 +75,60 @@ La page utilise ces contrats Sepolia, à confirmer par Hospice :
 Pour en changer, il suffit de modifier `constants/staking.ts` ou `map.json`. Les deux adresses vont ensemble :
 `goldenToken()` du TokenFarm doit renvoyer l'adresse du GoldenToken.
 
+### APY, minimum et délai de 24 h
+
+Hospice a demandé ces trois informations : elles restent affichées. `TokenFarm.sol` n'en applique aucune.
+
+| Règle | Dans la page | Dans le contrat |
+|---|---|---|
+| Délai de 24 h avant retrait | **Bloqué** | Rien : retrait immédiat possible |
+| Minimum de 0,01 ETH | Affiché seulement | Tout montant supérieur à zéro est accepté |
+| APY de 12,5 % | Affiché seulement | Aucun calcul d'APY |
+
+### Fonctionnement du blocage de 24 h
+
+- « Unstake All » reste inactif pendant 24 h après le **dernier** stake. Un nouveau stake relance donc le délai
+  pour la totalité, car le contrat ne permet pas de retrait partiel.
+- La colonne « Status » affiche « Ready » ou le temps restant (par exemple « 22h 51min left »).
+- Les dates viennent de la blockchain : celle du bloc du dernier événement `TokenStaked` et celle du dernier bloc.
+  Changer l'heure de l'ordinateur ne change rien.
+- À la fin du délai, la page relit la blockchain avant de débloquer.
+- Le délai est revérifié au clic, avant d'ouvrir MetaMask.
+- Si la lecture échoue, le retrait **reste bloqué** et un bouton « Réessayer » apparaît.
+
+> **Attention : ce blocage est contournable.** Il n'existe que dans la page web. Une personne peut appeler
+> `unstakeTokens` directement sur le contrat, par exemple depuis Etherscan ou un script, et retirer ses tokens
+> tout de suite. Seule une modification de `TokenFarm.sol`, suivie d'un nouveau déploiement, rendrait
+> la règle obligatoire. Ce blocage informe l'utilisateur, ce n'est pas une sécurité.
+
 ## Limites connues
 
-- **GLD seul.** Le TokenFarm accepte trois autres tokens, avec deux problèmes de déploiement ou de contrat :
-  - celui configuré comme « USDT » est en réalité **LINK**, valorisé au prix de l'USDT ;
-  - un staker en USDC ne recevrait presque aucune récompense, à cause de ses 6 décimales.
+- **GLD seul.** Le TokenFarm accepte trois autres tokens, avec deux problèmes :
+  - celui configuré comme « USDT » est en réalité **LINK** (voir ci-dessous) ;
+  - un staker en USDC ne recevrait presque aucune récompense, à cause de ses 6 décimales (calcul du contrat).
 - **Prix du GLD.** Le contrat utilise le prix de l'USDC (environ 1 $) : ce n'est pas un vrai cours du GLD.
 - **Historique partiel.** La page remonte au plus à 50 000 blocs (environ 7 jours) et s'arrête plus tôt si le
   fournisseur RPC refuse. Elle affiche toujours la date de début. Un historique complet demanderait un service dédié.
 - **Fonctions d'administration** de `useWeb3.ts` (`addAllowedToken`, `distributeRewardsToAll`, `isAdmin`) :
   non modifiées, non testées et utilisées par aucune page. `addAllowedToken` envoie deux paramètres alors que le
   contrat en attend un : elle échouera.
+
+## Pourquoi « USDT » est en réalité LINK
+
+L'erreur vient de **`brownie-config.yaml`**, pas du front ni du code des contrats. Dans la section `sepolia`,
+le commit `631c518` (25/03/2026) a renommé la ligne `link_token` en `usdt_token` **sans changer l'adresse** :
+`0x6B904451abABB342D2b787C5126C6361dD815246`, qui est le token LINK de Chainlink.
+
+`deploy.py` a ensuite utilisé cette adresse, d'où deux effets sur les contrats déployés :
+
+- le TokenFarm accepte LINK et le valorise à environ 1 $, alors que le cours Chainlink de LINK était d'environ
+  7,51 $ le 30/12/2026. Le flux de prix configuré pour l'USDT est d'ailleurs celui du DAI (« DAI / USD ») ;
+- GoldenPEFund a LINK dans sa liste de stablecoins. Sans effet sur les dépôts, qui n'utilisent que l'USDC.
+
+La page n'est pas touchée, car elle ne propose que GLD. Rien n'a été corrigé ici : il faut la bonne adresse dans
+`brownie-config.yaml`, puis des transactions du propriétaire des contrats. Un nouveau déploiement n'est pas
+nécessaire : `removeAllowedToken`, `addAllowedTokens` et `setPriceFeedContract` suffisent pour le TokenFarm,
+`removeWhitelistedStablecoin` et `addWhitelistedStablecoin` pour GoldenPEFund.
 
 ## Fusion avec `api-integration-sequel`
 
@@ -108,10 +138,10 @@ Ta branche contient déjà une partie de ce travail. Les noms `getStakingBalance
 À surveiller :
 
 1. **`map.json`** : ta branche utilise un autre couple de contrats (`0x3280…dFfD` et `0xD659…2E71`), qui existe
-   aussi. L'adresse placée en premier décide du contrat utilisé : choisir avec Hospice avant de fusionner.
+   aussi. L'adresse placée en premier décide du contrat utilisé : garder le `map.json` de `update-smartcontract`.
 2. **`Staking.tsx`, `useWeb3.ts` et `tokens.ts`** seront en conflit.
 3. **Routes** : ta branche utilise `/earn/staking` et n'a plus de route `/staking`. Si `/earn/staking` remplace
-   cette page, il faut y reporter surtout les vérifications avant transaction et les décimales : `stakeTokens` y
+   cette page, il faut y reporter surtout les vérifications avant transaction, le blocage de 24 h et les décimales : `stakeTokens` y
    suppose encore 18 décimales.
 
 ## Vérifications faites
