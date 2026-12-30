@@ -1,0 +1,6 @@
+// Read-only Sepolia RPC used for the old blocks of the /invest history. MetaMask's own RPC often
+// drops them. Change the provider here only; it must accept browser requests (CORS) and keep
+// logs and receipts back to the fund's deployment.
+export const HISTORY_RPC_URL = 'https://rpc.sepolia.ethpandaops.io';
+// Largest block range this provider accepts in one log request
+export const HISTORY_RPC_MAX_BLOCKS = 10000;
