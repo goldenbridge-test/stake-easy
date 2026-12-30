@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { ethers } from 'ethers';
 import { SUPPORTED_TOKENS } from "../constants/tokens";
 import { 
-  Wallet, Info, Check, ChevronDown, Coins, 
+  AlertTriangle, Wallet, Info, Check, ChevronDown, Coins, 
   X
 } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import { useWeb3 } from '../hooks/useWeb3';
+import { validateAmount } from '../hooks/usePEFund';
 import { useWalletAccount } from '../hooks/useWalletAccount';
 
 type Token = (typeof SUPPORTED_TOKENS)[number];
@@ -26,9 +28,8 @@ const MESSAGE_STYLES = {
 };
 
 const Staking = () => {
-  const [isLoading, setIsLoading] = useState(true);
   const [amount, setAmount] = useState('');
-  const [selectedToken, setSelectedToken] = useState<Token | null>(null);
+  const [selectedToken, setSelectedToken] = useState<Token>(SUPPORTED_TOKENS[0]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCooldownChecked, setIsCooldownChecked] = useState(false);
   const {
@@ -45,24 +46,37 @@ const Staking = () => {
     getTokenPrice,
   } = useWeb3();
   // Shared connection (same as the navbar button)
-  const { account: walletAccount, isSepolia, connect } = useWalletAccount();
+  const { account: walletAccount, chainId, isSepolia, connecting, connect } = useWalletAccount();
+  // chainId is null until MetaMask answers: unknown is not the same as wrong
+  const wrongNetwork = !!walletAccount && chainId !== null && !isSepolia;
   const isWalletReady = !!walletAccount && isSepolia;
   // Connected only when useWeb3 holds the same account as the navbar, on Sepolia
   const isConnected = isWalletReady && account?.toLowerCase() === walletAccount.toLowerCase();
 
   // useWeb3 keeps its own provider, needed to stake: link it whenever the shared wallet is ready.
   // MetaMask does not open here, the site is already authorised.
+  const [linking, setLinking] = useState(false);
+  const linkWallet = async () => {
+    setLinking(true);
+    await connectWallet();
+    setLinking(false);
+  };
   useEffect(() => {
-    if (isWalletReady) connectWallet();
+    if (isWalletReady) linkWallet();
   }, [walletAccount, isSepolia]);
 
   // If the wallet is ready but the link above failed, the click retries it
-  const handleConnect = () => (isWalletReady ? connectWallet() : connect());
-
+  const handleConnect = () => (isWalletReady ? linkWallet() : connect());
+  // MetaMask is waiting for an answer: a second click would do nothing
+  const walletPending = connecting || linking;
 
   const tokens = SUPPORTED_TOKENS;
   // On-chain values by token address
   const [tokenData, setTokenData] = useState<Record<string, TokenData>>({});
+  // True once the first load for the current account is over, even if some reads failed
+  const [dataLoaded, setDataLoaded] = useState(false);
+  // Grey blocks only while data is really on its way: nothing to wait for without a wallet on Sepolia
+  const isLoading = isConnected && !dataLoaded;
   const currentAccount = useRef<string | null>(null);
 
   const loadData = async () => {
@@ -79,19 +93,19 @@ const Staking = () => {
     // The user switched account while these reads were running: drop the old account's values
     if (currentAccount.current !== account) return;
     setTokenData(Object.fromEntries(entries));
-    setIsLoading(false);
+    setDataLoaded(true);
   };
 
   useEffect(() => {
     currentAccount.current = isConnected ? account : null;
     // Never keep the previous account's balances on screen
     setTokenData({});
-    setIsLoading(true);
+    setDataLoaded(false);
     loadData();
   }, [isConnected, account]);
 
   const handleStake = async () => {
-    if (!amount || !selectedToken) return;
+    if (!amount) return;
     const { success } = await stakeTokens(amount, selectedToken.address);
     if (success) {
       setAmount('');
@@ -104,9 +118,21 @@ const Staking = () => {
     if (success) await loadData();
   };
 
-  const selectedData = selectedToken ? tokenData[selectedToken.address] : undefined;
+  const selectedData: TokenData | undefined = tokenData[selectedToken.address];
   const stakedAssets = tokens.filter((token) => parseFloat(tokenData[token.address]?.staked ?? '0') > 0);
   const stakedReadFailed = tokens.some((token) => tokenData[token.address]?.staked === null);
+
+  // Inline check of the typed amount; stakeTokens checks again with fresh values at click time
+  const getAmountError = (): string | null => {
+    if (!amount || selectedData?.decimals == null) return null;
+    const validation = validateAmount(amount, selectedData.decimals);
+    if (!validation.ok) return validation.error;
+    if (selectedData.balance !== null && validation.value.gt(ethers.utils.parseUnits(selectedData.balance, selectedData.decimals))) {
+      return `Solde insuffisant : ${selectedData.balance} ${selectedToken.symbol}`;
+    }
+    return null;
+  };
+  const amountError = getAmountError();
 
   const formatAmount = (value: string | null | undefined) =>
     value == null ? '—' : parseFloat(value).toLocaleString('en-US', { maximumFractionDigits: 6 });
@@ -142,6 +168,26 @@ const Staking = () => {
             </div>
           </div>
 
+          {/* Wrong network: a state, not an event, so it stays until the network changes (same as /invest) */}
+          {wrongNetwork && (
+            <div role="status" className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex items-start gap-3 flex-1">
+                <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-amber-800">
+                  Réseau incorrect : le staking est disponible uniquement sur Sepolia.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={connect}
+                disabled={connecting}
+                className="bg-primary hover:bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-heading font-bold transition disabled:opacity-50"
+              >
+                Passer sur Sepolia
+              </button>
+            </div>
+          )}
+
           {/* --- SECTION PRINCIPALE (Grid) --- */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* GAUCHE : FORMULAIRE (40%) */}
@@ -171,18 +217,18 @@ const Staking = () => {
                         >
                           <div className="flex items-center gap-3">
                             <div
-                              className={`w-8 h-8 rounded-full ${selectedToken?.iconColor} flex items-center justify-center text-white font-bold text-xs`}
+                              className={`w-8 h-8 rounded-full ${selectedToken.iconColor} flex items-center justify-center text-white font-bold text-xs`}
                             >
-                              {selectedToken?.symbol[0]}
+                              {selectedToken.symbol[0]}
                             </div>
                             <div>
                               <div className="font-bold text-primary">
-                                {selectedToken?.symbol}
+                                {selectedToken.symbol}
                               </div>
                               <div className="text-xs text-gray-500">
                                 Balance:{" "}
                                 {formatAmount(selectedData?.balance)}{" "}
-                                {selectedToken?.symbol}
+                                {selectedToken.symbol}
                               </div>
                             </div>
                           </div>
@@ -238,14 +284,17 @@ const Staking = () => {
                         className="w-full pl-4 pr-20 py-4 rounded-xl border border-gray-200 bg-gray-50 text-xl font-mono font-bold text-primary focus:outline-none focus:border-gold focus:ring-1 focus:ring-gold transition"
                       />
                       <button
-                        onClick={() =>
-                          setAmount(selectedData?.balance ?? '')
-                        }
-                        className="absolute right-2 top-1/2 -translate-y-1/2 bg-white border border-gray-200 text-xs font-bold text-primary px-3 py-1.5 rounded-lg hover:bg-gold hover:text-white hover:border-gold transition"
+                        type="button"
+                        onClick={() => setAmount(selectedData?.balance ?? '')}
+                        disabled={loading || !selectedData?.balance}
+                        className="disabled:opacity-50 disabled:pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 bg-white border border-gray-200 text-xs font-bold text-primary px-3 py-1.5 rounded-lg hover:bg-gold hover:text-white hover:border-gold transition"
                       >
                         MAX
                       </button>
                     </div>
+                    {amountError && (
+                      <p role="alert" className="text-sm text-red-600 mt-2 break-words">{amountError}</p>
+                    )}
                     <div className="text-right text-sm text-gray-400 mt-2 font-mono">
                       ≈ {formatUsd(amount, selectedData?.price)} USD
                     </div>
@@ -299,16 +348,21 @@ const Staking = () => {
                     // CAS 1 : Pas connecté -> Bouton Bleu pour connecter
                     <button
                       onClick={handleConnect}
-                      className="w-full bg-primary hover:bg-blue-900 text-white font-heading font-bold py-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
+                      disabled={walletPending}
+                      className="w-full bg-primary hover:bg-blue-900 text-white font-heading font-bold py-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      Connect Wallet to Stake
+                      {walletPending
+                        ? "En attente de MetaMask…"
+                        : wrongNetwork
+                        ? "Passer sur Sepolia"
+                        : "Connect Wallet to Stake"}
                     </button>
                   ) : (
                     // CAS 2 : Connecté -> Bouton Or pour Staker
                     <button
                       onClick={handleStake}
                       disabled={
-                        loading || !selectedToken || !amount || !isCooldownChecked || parseFloat(amount) <= 0
+                        loading || !dataLoaded || !amount || !!amountError || !isCooldownChecked
                       }
                       className="w-full bg-gold hover:bg-gold-hover text-white font-heading font-bold py-4 rounded-xl shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2"
                     >
@@ -402,6 +456,12 @@ const Staking = () => {
                       </tbody>
                     </table>
                   </div>
+                ) : !isConnected ? (
+                  <p className="text-sm text-gray-500">
+                    {wrongNetwork
+                      ? "Passez sur Sepolia pour voir vos tokens stakés."
+                      : "Connectez votre wallet pour voir vos tokens stakés."}
+                  </p>
                 ) : stakedReadFailed ? (
                   <p role="alert" className="text-sm text-red-600">
                     Lecture de vos tokens stakés impossible (voir la console).
