@@ -1,6 +1,7 @@
 import { BigNumber, ethers } from 'ethers';
 import { useEffect, useState } from 'react';
 import { PEFUND_ABI, PEFUND_ADDRESS } from '../constants/pefund';
+import { SEPOLIA_CHAIN_ID } from './useWalletAccount';
 
 const ERC20_ABI = [
   "function approve(address spender, uint256 amount) public returns (bool)",
@@ -160,8 +161,19 @@ export const usePEFund = () => {
     }
   };
 
-  const getShareBalance = async (account: string): Promise<string> => {
-    if (!provider) return "0";
+  // Click-time network check, before any contract read or MetaMask popup.
+  // Asks the wallet directly instead of relying on the network ethers detected earlier.
+  const checkNetwork = async (): Promise<boolean> => {
+    if (!provider) return false;
+    const chainId: string = await provider.send('eth_chainId', []);
+    if (chainId.toLowerCase() === SEPOLIA_CHAIN_ID) return true;
+    showMessage('error', 'Réseau incorrect : passez sur Sepolia.');
+    return false;
+  };
+
+  // Balance reads return null when the value is unknown, so the UI never shows a fake "0,00"
+  const getShareBalance = async (account: string): Promise<string | null> => {
+    if (!provider) return null;
     try {
       const contract = new ethers.Contract(PEFUND_ADDRESS, PEFUND_ABI, provider);
       const balance = await contract.balanceOf(account);
@@ -169,7 +181,7 @@ export const usePEFund = () => {
       return ethers.utils.formatUnits(balance, decimals);
     } catch (error) {
       console.error('Erreur getShareBalance:', error);
-      return "0";
+      return null;
     }
   };
 
@@ -200,8 +212,8 @@ export const usePEFund = () => {
     }
   };
 
-  const getTotalAssets = async (): Promise<string> => {
-    if (!provider) return "0";
+  const getTotalAssets = async (): Promise<string | null> => {
+    if (!provider) return null;
     try {
       const contract = new ethers.Contract(PEFUND_ADDRESS, PEFUND_ABI, provider);
       const total = await contract.totalAssets();
@@ -212,7 +224,7 @@ export const usePEFund = () => {
       return ethers.utils.formatUnits(total, decimals);
     } catch (error) {
       console.error('Erreur getTotalAssets:', error);
-      return "0";
+      return null;
     }
   };
 
@@ -221,6 +233,8 @@ export const usePEFund = () => {
     if (!provider || !account) return false;
     setLoading(true);
     try {
+      if (!(await checkNetwork())) return false;
+
       const signer = provider.getSigner();
       const pefundContract = new ethers.Contract(PEFUND_ADDRESS, PEFUND_ABI, signer);
 
@@ -371,6 +385,8 @@ export const usePEFund = () => {
     if (!provider || !account) return false;
     setLoading(true);
     try {
+      if (!(await checkNetwork())) return false;
+
       const ctx = await getWithdrawContext(account);
 
       const validation = validateAmount(amount, ctx.assetDecimals);
@@ -414,6 +430,8 @@ export const usePEFund = () => {
     if (!provider || !account) return false;
     setLoading(true);
     try {
+      if (!(await checkNetwork())) return false;
+
       const ctx = await getWithdrawContext(account);
 
       const validation = validateAmount(shares, ctx.shareDecimals);
@@ -515,8 +533,8 @@ export const usePEFund = () => {
   };
 
    // Get user's stablecoin balance (how much they can deposit)
-  const getAssetBalance = async (account: string): Promise<string> => {
-    if (!provider) return "0";
+  const getAssetBalance = async (account: string): Promise<string | null> => {
+    if (!provider) return null;
     try {
       const pefundContract = new ethers.Contract(PEFUND_ADDRESS, PEFUND_ABI, provider);
       const assetAddress = await pefundContract.asset();
@@ -526,7 +544,7 @@ export const usePEFund = () => {
       return ethers.utils.formatUnits(balance, decimals);
     } catch (error) {
       console.error('Error getAssetBalance:', error);
-      return "0";
+      return null;
     }
   };
 

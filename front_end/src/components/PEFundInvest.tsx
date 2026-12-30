@@ -1,8 +1,9 @@
-import { AlertCircle, ArrowDown, ArrowUp, CheckCircle, Info, RefreshCw, Wallet, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, CheckCircle, Info, RefreshCw, Wallet, X } from 'lucide-react';
 import { ethers } from 'ethers';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PEFUND_ADDRESS } from '../constants/pefund';
 import { ActionMessage, UserLimits, grossWithExitFee, liquidityErrorMessage, usePEFund, validateAmount } from '../hooks/usePEFund';
+import { useWalletAccount } from '../hooks/useWalletAccount';
 import Footer from './Footer';
 import Navbar from './Navbar';
 
@@ -33,15 +34,18 @@ const PEFundInvest = () => {
     getTokenDecimals,
     getUserLimits,
   } = usePEFund();
+  const { chainId, isSepolia, connecting, connect: switchToSepolia } = useWalletAccount();
+  // chainId is null until MetaMask answers: unknown is not the same as wrong
+  const wrongNetwork = !!account && chainId !== null && !isSepolia;
 
   const [activeTab, setActiveTab] = useState<Tab>('deposit');
   const [withdrawMode, setWithdrawMode] = useState<WithdrawMode>('amount');
   const [amount, setAmount] = useState('');
-  const [shareBalance, setShareBalance] = useState('0');
   // null = not loaded yet or failed read, so no fake "0,00 USDC" is shown
+  const [shareBalance, setShareBalance] = useState<string | null>(null);
   const [shareValue, setShareValue] = useState<{ value: string; pricePerShare: string } | null>(null);
-  const [totalAssets, setTotalAssets] = useState('0');
-  const [assetBalance, setAssetBalance] = useState('0');
+  const [totalAssets, setTotalAssets] = useState<string | null>(null);
+  const [assetBalance, setAssetBalance] = useState<string | null>(null);
   // null = nothing to preview (empty/invalid input or failed read)
   const [preview, setPreview] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -49,10 +53,13 @@ const PEFundInvest = () => {
   const [assetSymbol, setAssetSymbol] = useState('');
   const [tokenDecimals, setTokenDecimals] = useState<{ asset: number; shares: number } | null>(null);
   const [limits, setLimits] = useState<UserLimits | null>(null);
+  // True once the first load for the current account is over, even if some reads failed
+  const [dataLoaded, setDataLoaded] = useState(false);
+  const currentAccount = useRef<string | null>(null);
 
-  // Load balances when wallet connects
+  // Load balances when the wallet is connected on Sepolia
   const loadData = async () => {
-    if (!account) return;
+    if (!account || !isSepolia) return;
     setRefreshing(true);
     try {
       const shares = await getShareBalance(account);
@@ -63,6 +70,8 @@ const PEFundInvest = () => {
       const symbol = await getAssetSymbol();
       const decimals = await getTokenDecimals();
       const userLimits = await getUserLimits(account);
+      // The user switched account while these reads were running: drop the old account's values
+      if (currentAccount.current !== account) return;
       setShareBalance(shares);
       setShareValue(value);
       setTotalAssets(total);
@@ -74,12 +83,27 @@ const PEFundInvest = () => {
     } catch (error) {
       console.error('Error loading data:', error);
     } finally {
-      setRefreshing(false);
+      if (currentAccount.current === account) {
+        setRefreshing(false);
+        setDataLoaded(true);
+      }
     }
   };
   useEffect(() => {
-    if (account) loadData();
-  }, [account]);
+    currentAccount.current = account;
+    // Never keep the previous account's amounts on screen
+    setShareBalance(null);
+    setShareValue(null);
+    setTotalAssets(null);
+    setAssetBalance(null);
+    setLimits(null);
+    setDataLoaded(false);
+    setRefreshing(false);
+    loadData();
+  }, [account, isSepolia]);
+
+  // Deposit, withdraw and Max stay disabled off Sepolia and until the first load is over
+  const actionsBlocked = !isSepolia || !dataLoaded;
 
   // Input is stablecoin in deposit and withdraw-by-amount, GPEF shares in withdraw-by-shares
   const inputDecimals = tokenDecimals
@@ -134,7 +158,7 @@ const PEFundInvest = () => {
     // Ignore results from a previous input that arrive after the user typed something else
     let cancelled = false;
     const timer = setTimeout(async () => {
-      if (!amount || parseFloat(amount) <= 0 || inputError) {
+      if (!amount || parseFloat(amount) <= 0 || inputError || actionsBlocked) {
         setPreview(null);
         return;
       }
@@ -153,7 +177,7 @@ const PEFundInvest = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [amount, activeTab, withdrawMode, inputError]);
+  }, [amount, activeTab, withdrawMode, inputError, actionsBlocked]);
 
   // Reset amount when switching tabs or withdraw mode (the input unit changes)
   useEffect(() => {
@@ -224,6 +248,11 @@ const PEFundInvest = () => {
     return num.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
   };
 
+  // "…" while loading, "—" when unknown (not connected, wrong network, failed read); a real zero stays "0,00"
+  const isFirstLoad = !!account && !wrongNetwork && !dataLoaded;
+  const displayAmount = (value: string | null) =>
+    value !== null ? formatNumber(value) : isFirstLoad ? '…' : '—';
+
   return (
     <div className="bg-white min-h-screen font-body text-dark">
       <Navbar />
@@ -241,18 +270,38 @@ const PEFundInvest = () => {
             </p>
           </div>
 
+          {/* Wrong network: a state, not an event, so it stays until the network changes */}
+          {wrongNetwork && (
+            <div role="status" className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-8 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="flex items-start gap-3 flex-1">
+                <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                <p className="text-sm text-amber-800">
+                  Réseau incorrect : le fonds est disponible uniquement sur Sepolia.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={switchToSepolia}
+                disabled={connecting}
+                className="bg-primary hover:bg-blue-900 text-white px-4 py-2 rounded-lg text-sm font-heading font-bold transition disabled:opacity-50"
+              >
+                Passer sur Sepolia
+              </button>
+            </div>
+          )}
+
           {/* Stats cards */}
           <div className="grid grid-cols-3 gap-4 mb-8">
             <div className="bg-blue-50 rounded-xl p-5 text-center">
               <p className="text-sm text-gray-500 mb-1">Valeur totale du fonds</p>
               <p className="text-2xl font-heading font-bold text-primary">
-                {formatNumber(totalAssets)} <span className="text-sm font-normal">{assetSymbol}</span>
+                {displayAmount(totalAssets)} <span className="text-sm font-normal">{assetSymbol}</span>
               </p>
             </div>
             <div className="bg-blue-50 rounded-xl p-5 text-center">
               <p className="text-sm text-gray-500 mb-1">Mes parts (GPEF)</p>
               <p className="text-2xl font-heading font-bold text-primary">
-                {formatNumber(shareBalance)}
+                {displayAmount(shareBalance)}
               </p>
               {shareValue && (
                 <div className="mt-2 text-xs text-gray-500 space-y-0.5">
@@ -265,7 +314,7 @@ const PEFundInvest = () => {
             <div className="bg-blue-50 rounded-xl p-5 text-center">
               <p className="text-sm text-gray-500 mb-1">Mon solde disponible</p>
               <p className="text-2xl font-heading font-bold text-primary">
-                {formatNumber(assetBalance)} <span className="text-sm font-normal">{assetSymbol}</span>
+                {displayAmount(assetBalance)} <span className="text-sm font-normal">{assetSymbol}</span>
               </p>
             </div>
           </div>
@@ -274,7 +323,7 @@ const PEFundInvest = () => {
           <div className="flex justify-end mb-4">
             <button
               onClick={loadData}
-              disabled={refreshing || !account}
+              disabled={refreshing || !account || !isSepolia}
               className="flex items-center gap-2 text-sm text-gray-400 hover:text-primary transition disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -440,7 +489,7 @@ const PEFundInvest = () => {
                       <button
                         type="button"
                         onClick={handleMax}
-                        disabled={loading}
+                        disabled={loading || actionsBlocked}
                         className="text-xs font-bold text-primary hover:underline disabled:opacity-50"
                       >
                         Max
@@ -509,7 +558,7 @@ const PEFundInvest = () => {
                 {/* Action button */}
                 <button
                   onClick={activeTab === 'deposit' ? handleDeposit : handleWithdraw}
-                  disabled={loading || !amount || parseFloat(amount) <= 0 || !!inputError}
+                  disabled={loading || actionsBlocked || !amount || parseFloat(amount) <= 0 || !!inputError}
                   className="w-full bg-primary hover:bg-blue-900 disabled:bg-gray-300 disabled:cursor-not-allowed text-white py-4 rounded-xl font-heading font-bold text-lg transition shadow-lg"
                 >
                   {loading
