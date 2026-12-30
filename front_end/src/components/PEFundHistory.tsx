@@ -25,10 +25,11 @@ const describePeriod = ({ status, operations, fromBlock, since }: FundHistory): 
 
 type Props = {
   history: FundHistory | null;  // null = no wallet on Sepolia
+  wrongNetwork: boolean;        // wallet connected, but on another network
   onRetry: () => void;
 };
 
-const PEFundHistory = ({ history, onRetry }: Props) => {
+const PEFundHistory = ({ history, wrongNetwork, onRetry }: Props) => {
   const tokens = history?.tokens;
   const canRetry = history?.status === 'failed' || history?.status === 'stale' || history?.status === 'partial';
 
@@ -36,7 +37,11 @@ const PEFundHistory = ({ history, onRetry }: Props) => {
     <section className="bg-white border border-gray-200 rounded-2xl p-6 mt-8 shadow-sm">
       <h3 className="font-heading font-bold text-primary mb-2">Historique de mes opérations</h3>
       <p role="status" className="text-sm text-gray-500">
-        {history ? describePeriod(history) : 'Connectez votre wallet sur Sepolia pour voir votre historique.'}
+        {history
+          ? describePeriod(history)
+          : wrongNetwork
+            ? 'Passez sur Sepolia pour voir votre historique.'
+            : 'Connectez votre wallet sur Sepolia pour voir votre historique.'}
         {canRetry && (
           <button type="button" onClick={onRetry} className="ml-1 font-bold underline">
             Réessayer

@@ -593,7 +593,7 @@ const PEFundInvest = () => {
             </div>
           )}
 
-          <PEFundHistory history={history} onRetry={reloadHistory} />
+          <PEFundHistory history={history} wrongNetwork={wrongNetwork} onRetry={reloadHistory} />
 
         </div>
       </main>
