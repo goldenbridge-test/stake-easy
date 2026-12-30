@@ -1,17 +1,12 @@
+import { GOLDEN_TOKEN_ADDRESS } from './staking';
+
+// Tokens offered on /staking. The TokenFarm accepts others (allowedTokens), but only GLD is shown for now.
 export const SUPPORTED_TOKENS = [
   {
-    symbol: 'DAPP',
-    name: 'Dapp Token',
-    address: '0x45822c02771E441D24f0409D86D2f88FCb16cE5F', // TON token actuel
+    symbol: 'GLD',
+    name: 'Golden Token',
+    address: GOLDEN_TOKEN_ADDRESS,
     decimals: 18,
-    iconColor: 'bg-blue-500'
+    iconColor: 'bg-gold'
   },
-  // Tu pourras ajouter d'autres tokens plus tard :
-  // {
-  //   symbol: 'WETH',
-  //   name: 'Wrapped Ether',
-  //   address: '0x...',
-  //   decimals: 18,
-  //   iconColor: 'bg-purple-500'
-  // }
 ];

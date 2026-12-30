@@ -1,21 +1,11 @@
 import { useState } from 'react';
 import { ethers } from 'ethers';
-
-
-const TOKEN_FARM_ADDRESS = "0x1Cc9762518EC94a17F70634C7266E32381af7cEa"; 
-const TOKEN_ADDRESS = "0x45822c02771E441D24f0409D86D2f88FCb16cE5F";
+import { GOLDEN_TOKEN_ADDRESS, TOKEN_FARM_ABI, TOKEN_FARM_ADDRESS } from '../constants/staking';
 
 const ERC20_ABI = [
   "function approve(address spender, uint256 amount) public returns (bool)",
   "function allowance(address owner, address spender) public view returns (uint256)",
   "function balanceOf(address account) public view returns (uint256)"
-];
-
-const TOKEN_FARM_ABI = [
-  "function stakeTokens(uint256 _amount, address _token) public",
-  "function unstakeTokens(address _token) public",
-  "function getUserSingleTokenValue(address _user, address _token) public view returns (uint256)",
-  "function stakingBalance(address _token, address _user) public view returns (uint256)"
 ];
 
 export const useWeb3 = () => {
@@ -56,7 +46,7 @@ export const useWeb3 = () => {
       const formattedAmount = ethers.utils.parseEther(amount);
 
       // A. INSTANCE DES CONTRATS
-      const tokenContract = new ethers.Contract(TOKEN_ADDRESS, ERC20_ABI, signer);
+      const tokenContract = new ethers.Contract(GOLDEN_TOKEN_ADDRESS, ERC20_ABI, signer);
       const farmContract = new ethers.Contract(TOKEN_FARM_ADDRESS, TOKEN_FARM_ABI, signer);
 
       // B. ÉTAPE 1 : APPROVE (Autoriser le contrat Farm à prendre nos sous)
@@ -68,7 +58,7 @@ export const useWeb3 = () => {
       // C. ÉTAPE 2 : STAKE (Envoyer les sous)
       console.log("Étape 2 : Staking en cours...");
       // Note: J'adapte les arguments selon ton contrat TokenFarm (montant + adresse du token)
-      const txStake = await farmContract.stakeTokens(formattedAmount, TOKEN_ADDRESS);
+      const txStake = await farmContract.stakeTokens(formattedAmount, GOLDEN_TOKEN_ADDRESS);
       await txStake.wait();
       
       console.log("Staking réussi !");
