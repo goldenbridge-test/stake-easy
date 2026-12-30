@@ -2,6 +2,7 @@ import { BigNumber, ethers } from 'ethers';
 import { useEffect, useState } from 'react';
 import { PEFUND_ABI, PEFUND_ADDRESS, PEFUND_DEPLOYMENT_BLOCK } from '../constants/pefund';
 import { HISTORY_RPC_MAX_BLOCKS, HISTORY_RPC_URL } from '../constants/rpc';
+import { loadHistoryCache, saveHistoryCache } from './pefundHistoryCache';
 import { SEPOLIA_CHAIN_ID } from './useWalletAccount';
 
 type Source = ethers.providers.JsonRpcProvider;
@@ -23,8 +24,9 @@ export type FundOperation = {
 export type FundTokens = { asset: string; assetDecimals: number; shareDecimals: number; symbol: string };
 
 // complete: read back to the deployment; limited: unknown deployment block, recent blocks only;
-// partial: an RPC refused the older blocks; failed: nothing could be read
-export type FundHistoryStatus = 'loading' | 'complete' | 'limited' | 'partial' | 'failed';
+// partial: an RPC refused the older blocks; stale: no new block could be read, only the operations
+// saved by an earlier visit are shown; failed: nothing could be read
+export type FundHistoryStatus = 'loading' | 'complete' | 'limited' | 'partial' | 'stale' | 'failed';
 
 export type FundHistory = {
   account: string;
@@ -41,6 +43,8 @@ const RECENT_BLOCKS = 50000;
 const PARALLEL_READS = 6;
 // The page is updated every few chunks, not after each one: every update also reads a block date
 const CHUNKS_PER_UPDATE = 10;
+// The latest blocks can still be reorganised: they are never saved, so every visit reads them again
+const REORG_MARGIN = 100;
 
 // A read that never answers counts as failed (same rule as the staking page)
 const READ_TIMEOUT_MS = 15000;
@@ -161,13 +165,23 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
   const archive = new ethers.providers.StaticJsonRpcProvider(HISTORY_RPC_URL, parseInt(SEPOLIA_CHAIN_ID, 16));
   const wallet = window.ethereum ? new ethers.providers.Web3Provider(window.ethereum) : archive;
 
+  const cached = loadHistoryCache(account);
+  const reportNothingRead = (tokens: FundTokens | null) => onUpdate({
+    account,
+    status: cached ? 'stale' : 'failed',
+    operations: cached?.operations ?? [],
+    fromBlock: cached?.fromBlock ?? null,
+    since: null,
+    tokens,
+  });
+
   const [latestBlock, tokens] = await Promise.all([
     readFirst([wallet, archive], (source) => source.getBlockNumber()),
-    readFirst([wallet, archive], readTokens),
+    cached?.tokens ?? readFirst([wallet, archive], readTokens),
   ]);
   if (isCancelled()) return;
   if (latestBlock === null || tokens === null) {
-    onUpdate({ account, status: 'failed', operations: [], fromBlock: null, since: null, tokens });
+    reportNothingRead(tokens);
     return;
   }
 
@@ -175,6 +189,7 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
   const startBlock = PEFUND_DEPLOYMENT_BLOCK ?? recentFloor;
   let operations: FundOperation[] = [];
   let oldestRead = latestBlock + 1;
+  let cacheMerged = false;
   let chunksSinceUpdate = 0;
   const attempted = new Set<string>();
 
@@ -192,6 +207,11 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
       operations = operations.map((op) => completed.find(({ id }) => id === op.id) ?? op);
     }
     const fromBlock = oldestRead;
+    // A reading that has not reached the saved period yet must not replace it
+    const toBlock = Math.max(latestBlock - REORG_MARGIN, cached?.toBlock ?? 0);
+    if ((!cached || cacheMerged) && fromBlock <= toBlock) {
+      saveHistoryCache(account, { fromBlock, toBlock, tokens, operations: operations.filter((op) => op.blockNumber <= toBlock) });
+    }
     const timestamp = await readFirst([wallet, archive], async (source) => (await source.getBlock(fromBlock))?.timestamp ?? null);
     if (isCancelled()) return;
     operations.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
@@ -248,10 +268,20 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
     }
   };
 
-  await readDownTo(startBlock);
+  // New blocks first, then the saved period, then whatever an interrupted reading left before it
+  if (cached) {
+    await readDownTo(cached.toBlock + 1);
+    if (isCancelled()) return;
+    if (oldestRead <= cached.toBlock + 1) {
+      operations.push(...cached.operations.filter((op) => op.blockNumber < oldestRead));
+      oldestRead = Math.min(oldestRead, cached.fromBlock);
+      cacheMerged = true;
+    }
+  }
+  if (!cached || cacheMerged) await readDownTo(startBlock);
   if (isCancelled()) return;
   if (oldestRead > latestBlock) {
-    onUpdate({ account, status: 'failed', operations: [], fromBlock: null, since: null, tokens });
+    reportNothingRead(tokens);
   } else if (oldestRead > startBlock) {
     await update('partial');
   } else {
