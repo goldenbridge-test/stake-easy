@@ -30,6 +30,16 @@ export type StakingHistory = { events: StakingEvent[]; since: Date };
 const LOG_CHUNK_SIZE = 5000;
 const LOG_CHUNK_COUNT = 10;
 
+// A read that never answers counts as failed, so the page cannot stay on its loading blocks forever
+const READ_TIMEOUT_MS = 15000;
+const withTimeout = <T>(read: Promise<T>): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Read timed out')), READ_TIMEOUT_MS);
+  });
+  return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
+};
+
 export const useWeb3 = () => {
   const [account, setAccount] = useState<string | null>(null);
   const [provider, setProvider] = useState<ethers.providers.Web3Provider | null>(null);
@@ -176,7 +186,7 @@ export const useWeb3 = () => {
 
   const getTokenDecimals = async (tokenAddress: string): Promise<number | null> => {
     try {
-      return await readContracts(tokenAddress).token.decimals();
+      return await withTimeout(readContracts(tokenAddress).token.decimals());
     } catch (error) {
       console.error('Error getTokenDecimals:', error);
       return null;
@@ -186,7 +196,7 @@ export const useWeb3 = () => {
   const getTokenBalance = async (tokenAddress: string): Promise<string | null> => {
     try {
       const { user, token } = readContracts(tokenAddress);
-      const [balance, decimals] = await Promise.all([token.balanceOf(user), token.decimals()]);
+      const [balance, decimals] = await withTimeout(Promise.all([token.balanceOf(user), token.decimals()]));
       return ethers.utils.formatUnits(balance, decimals);
     } catch (error) {
       console.error('Error getTokenBalance:', error);
@@ -197,7 +207,7 @@ export const useWeb3 = () => {
   const getStakingBalance = async (tokenAddress: string): Promise<string | null> => {
     try {
       const { user, token, farm } = readContracts(tokenAddress);
-      const [staked, decimals] = await Promise.all([farm.stakingBalance(tokenAddress, user), token.decimals()]);
+      const [staked, decimals] = await withTimeout(Promise.all([farm.stakingBalance(tokenAddress, user), token.decimals()]));
       return ethers.utils.formatUnits(staked, decimals);
     } catch (error) {
       console.error('Error getStakingBalance:', error);
@@ -209,7 +219,7 @@ export const useWeb3 = () => {
   // It reverts when the feed is missing or outdated, hence null.
   const getTokenPrice = async (tokenAddress: string): Promise<number | null> => {
     try {
-      const [price, decimals] = await readContracts(tokenAddress).farm.getTokenEthPrice(tokenAddress);
+      const [price, decimals]: [BigNumber, number] = await withTimeout<[BigNumber, number]>(readContracts(tokenAddress).farm.getTokenEthPrice(tokenAddress));
       return parseFloat(ethers.utils.formatUnits(price, decimals));
     } catch (error) {
       console.error('Error getTokenPrice:', error);
@@ -222,7 +232,7 @@ export const useWeb3 = () => {
     try {
       if (!provider) return null;
       const { user, token, farm } = readContracts(tokenAddress);
-      const [decimals, latestBlock]: [number, number] = await Promise.all([token.decimals(), provider.getBlockNumber()]);
+      const [decimals, latestBlock]: [number, number] = await withTimeout(Promise.all([token.decimals(), provider.getBlockNumber()]));
       const topics = [
         [farm.interface.getEventTopic('TokenStaked'), farm.interface.getEventTopic('TokenUnstaked')],
         ethers.utils.hexZeroPad(user, 32),
@@ -236,7 +246,7 @@ export const useWeb3 = () => {
       for (let i = 0; i < LOG_CHUNK_COUNT && toBlock >= 0; i++) {
         const fromBlock = Math.max(0, toBlock - LOG_CHUNK_SIZE + 1);
         try {
-          logs.push(...await provider.getLogs({ address: TOKEN_FARM_ADDRESS, topics, fromBlock, toBlock }));
+          logs.push(...await withTimeout(provider.getLogs({ address: TOKEN_FARM_ADDRESS, topics, fromBlock, toBlock })));
         } catch (error) {
           console.warn('Staking history stops at block', toBlock, error);
           break;
@@ -246,7 +256,7 @@ export const useWeb3 = () => {
       }
       if (oldestRead === null) return null;
 
-      const blockDate = async (block: number) => new Date((await provider.getBlock(block)).timestamp * 1000);
+      const blockDate = async (block: number) => new Date((await withTimeout(provider.getBlock(block))).timestamp * 1000);
       logs.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
       const events = await Promise.all(logs.map(async (log): Promise<StakingEvent> => {
         const { name, args } = farm.interface.parseLog(log);

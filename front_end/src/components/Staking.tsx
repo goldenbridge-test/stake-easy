@@ -101,18 +101,24 @@ const Staking = () => {
 
   const loadHistory = async () => {
     if (!isConnected) return;
+    setHistory(undefined);
     const result = await getStakingEvents(selectedToken.address);
     if (currentAccount.current === account) setHistory(result);
+  };
+
+  // Also the "Réessayer" buttons shown after a failed read
+  const refresh = () => {
+    setDataLoaded(false);
+    loadData();
+    loadHistory();
   };
 
   useEffect(() => {
     currentAccount.current = isConnected ? account : null;
     // Never keep the previous account's balances on screen
     setTokenData({});
-    setDataLoaded(false);
     setHistory(undefined);
-    loadData();
-    loadHistory();
+    refresh();
   }, [isConnected, account]);
 
   const handleStake = async () => {
@@ -479,7 +485,10 @@ const Staking = () => {
                   </p>
                 ) : stakedReadFailed ? (
                   <p role="alert" className="text-sm text-red-600">
-                    Lecture de vos tokens stakés impossible (voir la console).
+                    Lecture de vos tokens stakés impossible (voir la console).{" "}
+                    <button type="button" onClick={refresh} className="font-bold underline">
+                      Réessayer
+                    </button>
                   </p>
                 ) : (
                   // EMPTY STATE
@@ -513,6 +522,11 @@ const Staking = () => {
                 : history === null
                 ? "Lecture de l'historique impossible (voir la console)."
                 : `${history.events.length === 0 ? "Aucune opération" : "Opérations"} depuis le ${history.since.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}. Les opérations plus anciennes ne sont pas affichées.`}
+              {isConnected && history === null && (
+                <button type="button" onClick={loadHistory} className="ml-1 font-bold underline">
+                  Réessayer
+                </button>
+              )}
             </p>
 
             {isConnected && history === undefined && (
