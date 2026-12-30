@@ -14,6 +14,22 @@ const ERC20_ABI = [
 
 export type StakingTxResult = { success: boolean; txHash?: string };
 
+export type StakingEvent = {
+  id: string;
+  action: 'Staked' | 'Unstaked';
+  amount: string;
+  date: Date;
+  hash: string;
+};
+
+// since = date of the oldest block really read, so the page can say which period it shows
+export type StakingHistory = { events: StakingEvent[]; since: Date };
+
+// RPC providers limit how many blocks one log request may cover, and some drop old logs.
+// 10 requests of 5,000 blocks: about 7 days on Sepolia (12 s per block) when all of them answer.
+const LOG_CHUNK_SIZE = 5000;
+const LOG_CHUNK_COUNT = 10;
+
 export const useWeb3 = () => {
   const [account, setAccount] = useState<string | null>(null);
   const [provider, setProvider] = useState<ethers.providers.Web3Provider | null>(null);
@@ -201,6 +217,54 @@ export const useWeb3 = () => {
     }
   };
 
+  // The user's recent TokenStaked/TokenUnstaked events, newest first; null if nothing could be read
+  const getStakingEvents = async (tokenAddress: string): Promise<StakingHistory | null> => {
+    try {
+      if (!provider) return null;
+      const { user, token, farm } = readContracts(tokenAddress);
+      const [decimals, latestBlock]: [number, number] = await Promise.all([token.decimals(), provider.getBlockNumber()]);
+      const topics = [
+        [farm.interface.getEventTopic('TokenStaked'), farm.interface.getEventTopic('TokenUnstaked')],
+        ethers.utils.hexZeroPad(user, 32),
+        ethers.utils.hexZeroPad(tokenAddress, 32),
+      ];
+
+      // Walk back from the latest block and stop at the first refusal: the period stays without gaps
+      const logs: ethers.providers.Log[] = [];
+      let oldestRead: number | null = null;
+      let toBlock = latestBlock;
+      for (let i = 0; i < LOG_CHUNK_COUNT && toBlock >= 0; i++) {
+        const fromBlock = Math.max(0, toBlock - LOG_CHUNK_SIZE + 1);
+        try {
+          logs.push(...await provider.getLogs({ address: TOKEN_FARM_ADDRESS, topics, fromBlock, toBlock }));
+        } catch (error) {
+          console.warn('Staking history stops at block', toBlock, error);
+          break;
+        }
+        oldestRead = fromBlock;
+        toBlock = fromBlock - 1;
+      }
+      if (oldestRead === null) return null;
+
+      const blockDate = async (block: number) => new Date((await provider.getBlock(block)).timestamp * 1000);
+      logs.sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex);
+      const events = await Promise.all(logs.map(async (log): Promise<StakingEvent> => {
+        const { name, args } = farm.interface.parseLog(log);
+        return {
+          id: `${log.transactionHash}-${log.logIndex}`,
+          action: name === 'TokenStaked' ? 'Staked' : 'Unstaked',
+          amount: ethers.utils.formatUnits(args.amount, decimals),
+          date: await blockDate(log.blockNumber),
+          hash: log.transactionHash,
+        };
+      }));
+      return { events, since: await blockDate(oldestRead) };
+    } catch (error) {
+      console.error('Error getStakingEvents:', error);
+      return null;
+    }
+  };
+
 const addAllowedToken = async (tokenAddress: string, priceFeedAddress: string) => {
   if (!provider || !account) return;
   
@@ -271,6 +335,7 @@ const isAdmin = async () => {
     getTokenBalance,
     getStakingBalance,
     getTokenPrice,
+    getStakingEvents,
     addAllowedToken,
     distributeRewardsToAll,
     isAdmin,

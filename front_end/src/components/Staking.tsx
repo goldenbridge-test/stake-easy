@@ -3,11 +3,11 @@ import { ethers } from 'ethers';
 import { SUPPORTED_TOKENS } from "../constants/tokens";
 import { 
   AlertTriangle, Wallet, Info, Check, ChevronDown, Coins, 
-  X
+  ExternalLink, X
 } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
-import { useWeb3 } from '../hooks/useWeb3';
+import { StakingHistory, useWeb3 } from '../hooks/useWeb3';
 import { validateAmount } from '../hooks/usePEFund';
 import { useWalletAccount } from '../hooks/useWalletAccount';
 
@@ -44,6 +44,7 @@ const Staking = () => {
     getTokenBalance,
     getStakingBalance,
     getTokenPrice,
+    getStakingEvents,
   } = useWeb3();
   // Shared connection (same as the navbar button)
   const { account: walletAccount, chainId, isSepolia, connecting, connect } = useWalletAccount();
@@ -77,6 +78,8 @@ const Staking = () => {
   const [dataLoaded, setDataLoaded] = useState(false);
   // Grey blocks only while data is really on its way: nothing to wait for without a wallet on Sepolia
   const isLoading = isConnected && !dataLoaded;
+  // undefined = loading, null = failed read. Loaded apart from the balances because it is slower
+  const [history, setHistory] = useState<StakingHistory | null | undefined>(undefined);
   const currentAccount = useRef<string | null>(null);
 
   const loadData = async () => {
@@ -96,12 +99,20 @@ const Staking = () => {
     setDataLoaded(true);
   };
 
+  const loadHistory = async () => {
+    if (!isConnected) return;
+    const result = await getStakingEvents(selectedToken.address);
+    if (currentAccount.current === account) setHistory(result);
+  };
+
   useEffect(() => {
     currentAccount.current = isConnected ? account : null;
     // Never keep the previous account's balances on screen
     setTokenData({});
     setDataLoaded(false);
+    setHistory(undefined);
     loadData();
+    loadHistory();
   }, [isConnected, account]);
 
   const handleStake = async () => {
@@ -109,13 +120,17 @@ const Staking = () => {
     const { success } = await stakeTokens(amount, selectedToken.address);
     if (success) {
       setAmount('');
+      loadHistory();
       await loadData();
     }
   };
 
   const handleUnstake = async (token: Token) => {
     const { success } = await unstakeTokens(token.address);
-    if (success) await loadData();
+    if (success) {
+      loadHistory();
+      await loadData();
+    }
   };
 
   const selectedData: TokenData | undefined = tokenData[selectedToken.address];
@@ -482,6 +497,79 @@ const Staking = () => {
                 )}
               </div>
             </div>
+          </div>
+
+          {/* --- SECTION BAS : HISTORY --- */}
+          <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 md:p-8">
+            <h2 className="text-xl font-heading font-bold text-primary mb-2 flex items-center gap-2">
+              Staking History
+            </h2>
+            {/* Always say which period was read: older operations are not shown */}
+            <p className="text-sm text-gray-500 mb-6">
+              {!isConnected
+                ? "Connectez votre wallet sur Sepolia pour voir votre historique."
+                : history === undefined
+                ? "Lecture de l'historique…"
+                : history === null
+                ? "Lecture de l'historique impossible (voir la console)."
+                : `${history.events.length === 0 ? "Aucune opération" : "Opérations"} depuis le ${history.since.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}. Les opérations plus anciennes ne sont pas affichées.`}
+            </p>
+
+            {isConnected && history === undefined && (
+              <div className="space-y-4">
+                <Skeleton className="h-6 w-full" />
+                <Skeleton className="h-6 w-full" />
+              </div>
+            )}
+
+            {isConnected && history && history.events.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="bg-gray-50 text-gray-500 text-sm uppercase tracking-wider">
+                      <th className="p-4 rounded-l-lg">Action</th>
+                      <th className="p-4">Token</th>
+                      <th className="p-4">Amount</th>
+                      <th className="p-4">Date</th>
+                      <th className="p-4 rounded-r-lg text-right">Explore</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {history.events.map((item) => (
+                      <tr key={item.id} className="hover:bg-blue-50/30 transition">
+                        <td className="p-4">
+                          <span
+                            className={`px-3 py-1 rounded-full text-xs font-bold ${
+                              item.action === "Staked"
+                                ? "bg-blue-100 text-blue-700"
+                                : "bg-orange-100 text-orange-700"
+                            }`}
+                          >
+                            {item.action}
+                          </span>
+                        </td>
+                        <td className="p-4 font-bold text-primary">{selectedToken.symbol}</td>
+                        <td className="p-4 font-mono text-gray-600">{formatAmount(item.amount)}</td>
+                        <td className="p-4 text-gray-500 text-sm">
+                          {item.date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
+                        </td>
+                        <td className="p-4 text-right">
+                          <a
+                            href={`https://sepolia.etherscan.io/tx/${item.hash}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Voir la transaction sur Etherscan"
+                            className="inline-flex items-center text-gold hover:text-gold-hover transition"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </a>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       </main>
