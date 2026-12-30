@@ -7,8 +7,6 @@ import {
   Trash2,
   Plus,
   Copy,
-  ExternalLink,
-  AlertTriangle,
   CheckCircle,
   Wrench,
   ArrowLeft,
@@ -25,15 +23,6 @@ type AllowedToken = {
   address: string;
   priceFeed: string;
   status: "Active" | "Paused";
-};
-
-type AdminLog = {
-  id: number;
-  date: string;
-  admin: string;
-  action: string;
-  details: string;
-  hash: string;
 };
 
 const AdminDashboard = () => {
@@ -64,25 +53,6 @@ const AdminDashboard = () => {
       status: "Active",
     },
   ]);
-
-  const logs: AdminLog[] = [
-    {
-      id: 1,
-      date: "2h ago",
-      admin: "0x12...890",
-      action: "Added Token",
-      details: "USDC",
-      hash: "0xabc...123",
-    },
-    {
-      id: 2,
-      date: "5h ago",
-      admin: "0x12...890",
-      action: "Distribute Rewards",
-      details: "12,500 DAPP",
-      hash: "0xdef...456",
-    },
-  ];
 
   // --- HELPER FUNCTIONS ---
   const truncateAddress = (addr: string) =>
