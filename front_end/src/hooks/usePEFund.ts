@@ -78,10 +78,17 @@ export const usePEFund = () => {
   const [account, setAccount] = useState<string | null>(null);
   const [provider, setProvider] = useState<ethers.providers.Web3Provider | null>(null);
   const [loading, setLoading] = useState(false);
-  const [actionMessage, setActionMessage] = useState<ActionMessage | null>(null);
+  // Kept with the account it belongs to: a transaction may end after the user has switched account
+  const [message, setMessage] = useState<(ActionMessage & { account: string | null }) | null>(null);
+  const actionMessage: ActionMessage | null = message && message.account === account ? message : null;
 
-  const showMessage = (type: ActionMessage['type'], text: string) => setActionMessage({ type, text });
-  const clearActionMessage = () => setActionMessage(null);
+  const showMessage = (type: ActionMessage['type'], text: string) => setMessage({ type, text, account });
+  const clearActionMessage = () => setMessage(null);
+
+  // Switching back later must not bring the old message back either
+  useEffect(() => {
+    setMessage(null);
+  }, [account]);
 
   useEffect(() => {
     const checkConnection = async () => {
