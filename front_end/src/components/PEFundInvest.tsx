@@ -240,6 +240,8 @@ const PEFundInvest = () => {
     );
   };
 
+  // Empty while the token symbol is unknown, so labels never end with "()"
+  const symbolSuffix = assetSymbol ? ` (${assetSymbol})` : '';
   const inputUnit = activeTab === 'deposit' || withdrawMode === 'amount' ? assetSymbol : 'GPEF';
 
   const formatNumber = (value: string) => {
@@ -459,7 +461,7 @@ const PEFundInvest = () => {
                 {activeTab === 'withdraw' && (
                   <div className="flex bg-gray-100 rounded-xl p-1">
                     {([
-                      ['amount', `Par montant (${assetSymbol})`],
+                      ['amount', `Par montant${symbolSuffix}`],
                       ['shares', 'Par parts (GPEF)'],
                     ] as [WithdrawMode, string][]).map(([mode, label]) => (
                       <button
@@ -480,9 +482,9 @@ const PEFundInvest = () => {
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-sm font-medium text-gray-600">
                       {activeTab === 'deposit'
-                        ? `Montant à déposer (${assetSymbol})`
+                        ? `Montant à déposer${symbolSuffix}`
                         : withdrawMode === 'amount'
-                          ? `Montant à récupérer (${assetSymbol})`
+                          ? `Montant à récupérer${symbolSuffix}`
                           : 'Nombre de parts à retirer (GPEF)'}
                     </label>
                     {activeTab === 'withdraw' && (
