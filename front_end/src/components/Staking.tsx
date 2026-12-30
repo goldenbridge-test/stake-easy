@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { SUPPORTED_TOKENS } from "../constants/tokens";
 import { 
   Wallet, Info, Check, ChevronDown, Coins, 
-  ArrowRight, ExternalLink, AlertCircle, History, TrendingUp 
+  ExternalLink, History, X
 } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
@@ -13,9 +13,16 @@ import { useWalletAccount } from '../hooks/useWalletAccount';
 type Token = {
   symbol: string;
   name: string;
+  address: string;
   balance: number;
   price: number;
   iconColor: string;
+};
+
+const MESSAGE_STYLES = {
+  success: 'bg-green-50 border-green-200 text-green-700',
+  error: 'bg-red-50 border-red-200 text-red-600',
+  info: 'bg-blue-50 border-blue-200 text-primary',
 };
 
 const Staking = () => {
@@ -24,7 +31,7 @@ const Staking = () => {
   const [selectedToken, setSelectedToken] = useState<Token | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCooldownChecked, setIsCooldownChecked] = useState(false);
-  const { connectWallet, stakeTokens, getTokenBalance, account } = useWeb3();
+  const { connectWallet, stakeTokens, getTokenBalance, account, loading, actionMessage, clearActionMessage } = useWeb3();
   // Shared connection (same as the navbar button)
   const { account: walletAccount, isSepolia, connect } = useWalletAccount();
   const isWalletReady = !!walletAccount && isSepolia;
@@ -64,8 +71,12 @@ const Staking = () => {
       setIsLoading(false);
     };
     const handleStake = async () => {
-    if (!amount) return;
-    await stakeTokens(amount);
+    if (!amount || !selectedToken) return;
+    const { success } = await stakeTokens(amount, selectedToken.address);
+    if (success) {
+      setAmount('');
+      await loadBalances();
+    }
   };
   useEffect(() => {
     if (isConnected) {
@@ -284,12 +295,25 @@ const Staking = () => {
                     <button
                       onClick={handleStake}
                       disabled={
-                        !amount || !isCooldownChecked || parseFloat(amount) <= 0
+                        loading || !selectedToken || !amount || !isCooldownChecked || parseFloat(amount) <= 0
                       }
                       className="w-full bg-gold hover:bg-gold-hover text-white font-heading font-bold py-4 rounded-xl shadow-lg hover:shadow-xl transition transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2"
                     >
-                      Stake {amount ? amount : ""} Tokens
+                      {loading ? "Transaction en cours…" : `Stake ${amount} Tokens`}
                     </button>
+                  )}
+
+                  {/* Result of the last action, same look as on /invest */}
+                  {actionMessage && (
+                    <div
+                      role={actionMessage.type === 'error' ? 'alert' : 'status'}
+                      className={`border rounded-xl p-3 mt-4 flex items-start gap-2 ${MESSAGE_STYLES[actionMessage.type]}`}
+                    >
+                      <p className="text-sm flex-1 break-words">{actionMessage.text}</p>
+                      <button type="button" onClick={clearActionMessage} aria-label="Fermer le message">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
 
                   {/* Petit texte de confirmation sous le bouton (Optionnel) */}

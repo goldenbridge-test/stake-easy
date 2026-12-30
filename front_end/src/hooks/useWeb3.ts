@@ -1,17 +1,30 @@
-import { useState } from 'react';
-import { ethers } from 'ethers';
+import { useRef, useState } from 'react';
+import { BigNumber, ethers } from 'ethers';
 import { GOLDEN_TOKEN_ADDRESS, TOKEN_FARM_ABI, TOKEN_FARM_ADDRESS } from '../constants/staking';
+import { ActionMessage, validateAmount } from './usePEFund';
+import { SEPOLIA_CHAIN_ID } from './useWalletAccount';
 
 const ERC20_ABI = [
   "function approve(address spender, uint256 amount) public returns (bool)",
   "function allowance(address owner, address spender) public view returns (uint256)",
-  "function balanceOf(address account) public view returns (uint256)"
+  "function balanceOf(address account) public view returns (uint256)",
+  "function decimals() public view returns (uint8)",
+  "function symbol() public view returns (string)"
 ];
+
+export type StakingTxResult = { success: boolean; txHash?: string };
 
 export const useWeb3 = () => {
   const [account, setAccount] = useState<string | null>(null);
   const [provider, setProvider] = useState<ethers.providers.Web3Provider | null>(null);
   const [loading, setLoading] = useState(false);
+  // Result of the last action, shown in the page instead of an alert popup
+  const [actionMessage, setActionMessage] = useState<ActionMessage | null>(null);
+  // Blocks a second click before React has re-rendered the disabled button
+  const txPending = useRef(false);
+
+  const showMessage = (type: ActionMessage['type'], text: string) => setActionMessage({ type, text });
+  const clearActionMessage = () => setActionMessage(null);
 
   // --- 1. CONNEXION METAMASK ---
   const connectWallet = async () => {
@@ -34,43 +47,104 @@ export const useWeb3 = () => {
     }
   };
 
-  // --- 2. FONCTION STAKE (APPROVE + STAKE) ---
-  const stakeTokens = async (amount: string) => {
-    if (!provider || !account) return;
+  // --- 2. TRANSACTIONS (STAKE / UNSTAKE) ---
+
+  // Click-time network check: asks MetaMask directly, before any read or popup
+  const checkNetwork = async (): Promise<boolean> => {
+    if (!provider) return false;
+    const chainId: string = await provider.send('eth_chainId', []);
+    if (chainId.toLowerCase() === SEPOLIA_CHAIN_ID) return true;
+    showMessage('error', 'Réseau incorrect : passez sur Sepolia.');
+    return false;
+  };
+
+  // Runs one action at a time and turns failures into a French message in the page
+  const runTransaction = async (
+    action: (signer: ethers.Signer, user: string) => Promise<StakingTxResult>,
+    refusedText: string,
+    failedText: string
+  ): Promise<StakingTxResult> => {
+    if (!provider || !account || txPending.current) return { success: false };
+    txPending.current = true;
     setLoading(true);
-
+    clearActionMessage();
     try {
-      const signer = provider.getSigner();
-      
-      // Conversion du montant (ex: "10" devient "10000000000000000000")
-      const formattedAmount = ethers.utils.parseEther(amount);
-
-      // A. INSTANCE DES CONTRATS
-      const tokenContract = new ethers.Contract(GOLDEN_TOKEN_ADDRESS, ERC20_ABI, signer);
-      const farmContract = new ethers.Contract(TOKEN_FARM_ADDRESS, TOKEN_FARM_ABI, signer);
-
-      // B. ÉTAPE 1 : APPROVE (Autoriser le contrat Farm à prendre nos sous)
-      console.log("Étape 1 : Approbation en cours...");
-      const txApprove = await tokenContract.approve(TOKEN_FARM_ADDRESS, formattedAmount);
-      await txApprove.wait(); // On attend que la transaction soit validée sur la blockchain
-      console.log("Approbation réussie !");
-
-      // C. ÉTAPE 2 : STAKE (Envoyer les sous)
-      console.log("Étape 2 : Staking en cours...");
-      // Note: J'adapte les arguments selon ton contrat TokenFarm (montant + adresse du token)
-      const txStake = await farmContract.stakeTokens(formattedAmount, GOLDEN_TOKEN_ADDRESS);
-      await txStake.wait();
-      
-      console.log("Staking réussi !");
-      alert("Félicitations ! Tokens stakés avec succès.");
-
-    } catch (error) {
-      console.error("Erreur durant le staking:", error);
-      alert("Erreur transaction (voir console)");
+      if (!(await checkNetwork())) return { success: false };
+      // Signer tied to the displayed account: the balances checked are those of the sender
+      return await action(provider.getSigner(account), account);
+    } catch (error: any) {
+      console.error('Error during staking transaction:', error);
+      // ethers 5 maps a MetaMask rejection to ACTION_REJECTED; other wallets surface the raw code 4001
+      if (error?.code === 'ACTION_REJECTED' || error?.code === 4001) showMessage('info', refusedText);
+      else showMessage('error', failedText);
+      return { success: false };
     } finally {
+      txPending.current = false;
       setLoading(false);
     }
   };
+
+  // Approve (only if needed) then stake. Everything that would make the contract revert
+  // is checked first, so the user does not pay gas for nothing.
+  const stakeTokens = (amount: string, tokenAddress: string = GOLDEN_TOKEN_ADDRESS) =>
+    runTransaction(async (signer, user) => {
+      const tokenContract = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
+      const farmContract = new ethers.Contract(TOKEN_FARM_ADDRESS, TOKEN_FARM_ABI, signer);
+
+      // These reads also throw if one of the addresses holds no contract
+      const [isAllowed, decimals, symbol, balance, staked, maxStake, allowance]: [
+        boolean, number, string, BigNumber, BigNumber, BigNumber, BigNumber
+      ] = await Promise.all([
+        farmContract.tokenIsAllowed(tokenAddress),
+        tokenContract.decimals(),
+        tokenContract.symbol(),
+        tokenContract.balanceOf(user),
+        farmContract.stakingBalance(tokenAddress, user),
+        farmContract.maxStakePerUser(),
+        tokenContract.allowance(user, TOKEN_FARM_ADDRESS),
+      ]);
+
+      const fail = (text: string): StakingTxResult => {
+        showMessage('error', text);
+        return { success: false };
+      };
+      const format = (value: BigNumber) => `${ethers.utils.formatUnits(value, decimals)} ${symbol}`;
+
+      if (!isAllowed) return fail("Ce token n'est pas accepté par le contrat de staking.");
+      const validation = validateAmount(amount, decimals);
+      if (!validation.ok) return fail(validation.error);
+      const value = validation.value;
+      if (value.gt(balance)) return fail(`Solde insuffisant : ${format(balance)}`);
+      if (staked.add(value).gt(maxStake)) {
+        return fail(`Limite dépassée : ${format(maxStake)} stakés au maximum par utilisateur (déjà stakés : ${format(staked)}).`);
+      }
+
+      // Approve exactly the amount, and only if the current allowance does not cover it
+      if (allowance.lt(value)) {
+        const txApprove = await tokenContract.approve(TOKEN_FARM_ADDRESS, value);
+        await txApprove.wait();
+      }
+      const txStake = await farmContract.stakeTokens(value, tokenAddress);
+      await txStake.wait();
+
+      showMessage('success', `Staking réussi : ${format(value)}.`);
+      return { success: true, txHash: txStake.hash };
+    }, "Transaction refusée dans MetaMask : aucun token n'a été staké.", 'Échec du staking (voir la console).');
+
+  // The contract has no partial unstake: it always returns the whole staked amount
+  const unstakeTokens = (tokenAddress: string = GOLDEN_TOKEN_ADDRESS) =>
+    runTransaction(async (signer, user) => {
+      const farmContract = new ethers.Contract(TOKEN_FARM_ADDRESS, TOKEN_FARM_ABI, signer);
+      const staked: BigNumber = await farmContract.stakingBalance(tokenAddress, user);
+      if (staked.isZero()) {
+        showMessage('error', "Vous n'avez aucun token à retirer.");
+        return { success: false };
+      }
+      const tx = await farmContract.unstakeTokens(tokenAddress);
+      await tx.wait();
+      showMessage('success', 'Retrait réussi : tous vos tokens stakés sont revenus dans votre wallet.');
+      return { success: true, txHash: tx.hash };
+    }, "Transaction refusée dans MetaMask : aucun token n'a été retiré.", 'Échec du retrait (voir la console).');
 
   const getTokenBalance = async (tokenAddress: string) => {
   if (!provider || !account) return '0';
@@ -147,5 +221,18 @@ const isAdmin = async () => {
 
 
 
-  return { account, connectWallet, stakeTokens,getTokenBalance,addAllowedToken ,distributeRewardsToAll,isAdmin, isConnected: !!account, loading };
+  return {
+    account,
+    isConnected: !!account,
+    loading,
+    actionMessage,
+    clearActionMessage,
+    connectWallet,
+    stakeTokens,
+    unstakeTokens,
+    getTokenBalance,
+    addAllowedToken,
+    distributeRewardsToAll,
+    isAdmin,
+  };
 };
