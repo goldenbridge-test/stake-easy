@@ -1,22 +1,22 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SUPPORTED_TOKENS } from "../constants/tokens";
 import { 
   Wallet, Info, Check, ChevronDown, Coins, 
-  ExternalLink, History, X
+  X
 } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
 import { useWeb3 } from '../hooks/useWeb3';
 import { useWalletAccount } from '../hooks/useWalletAccount';
 
-// Types pour nos données
-type Token = {
-  symbol: string;
-  name: string;
-  address: string;
-  balance: number;
-  price: number;
-  iconColor: string;
+type Token = (typeof SUPPORTED_TOKENS)[number];
+
+// Values read on-chain for one token; null = not loaded yet or failed read, never a fake zero
+type TokenData = {
+  decimals: number | null;
+  balance: string | null; // in the wallet
+  staked: string | null;  // in the TokenFarm
+  price: number | null;   // USD
 };
 
 const MESSAGE_STYLES = {
@@ -31,7 +31,19 @@ const Staking = () => {
   const [selectedToken, setSelectedToken] = useState<Token | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCooldownChecked, setIsCooldownChecked] = useState(false);
-  const { connectWallet, stakeTokens, getTokenBalance, account, loading, actionMessage, clearActionMessage } = useWeb3();
+  const {
+    account,
+    loading,
+    actionMessage,
+    clearActionMessage,
+    connectWallet,
+    stakeTokens,
+    unstakeTokens,
+    getTokenDecimals,
+    getTokenBalance,
+    getStakingBalance,
+    getTokenPrice,
+  } = useWeb3();
   // Shared connection (same as the navbar button)
   const { account: walletAccount, isSepolia, connect } = useWalletAccount();
   const isWalletReady = !!walletAccount && isSepolia;
@@ -48,61 +60,61 @@ const Staking = () => {
   const handleConnect = () => (isWalletReady ? connectWallet() : connect());
 
 
-    // NOUVEAU : State pour stocker les balances réelles
-    const [tokenBalances, setTokenBalances] = useState<{
-      [key: string]: string;
-    }>({});
+  const tokens = SUPPORTED_TOKENS;
+  // On-chain values by token address
+  const [tokenData, setTokenData] = useState<Record<string, TokenData>>({});
+  const currentAccount = useRef<string | null>(null);
 
-    // REMPLACER ta liste tokens mockée par :
-    const tokens = SUPPORTED_TOKENS;
+  const loadData = async () => {
+    if (!isConnected) return;
+    const entries = await Promise.all(tokens.map(async ({ address }) => {
+      const [decimals, balance, staked, price] = await Promise.all([
+        getTokenDecimals(address),
+        getTokenBalance(address),
+        getStakingBalance(address),
+        getTokenPrice(address),
+      ]);
+      return [address, { decimals, balance, staked, price }] as const;
+    }));
+    // The user switched account while these reads were running: drop the old account's values
+    if (currentAccount.current !== account) return;
+    setTokenData(Object.fromEntries(entries));
+    setIsLoading(false);
+  };
 
-    // NOUVEAU : Fonction pour charger toutes les balances
-    const loadBalances = async () => {
-      if (!isConnected) return;
+  useEffect(() => {
+    currentAccount.current = isConnected ? account : null;
+    // Never keep the previous account's balances on screen
+    setTokenData({});
+    setIsLoading(true);
+    loadData();
+  }, [isConnected, account]);
 
-      const balances: { [key: string]: string } = {};
-
-      for (const token of tokens) {
-        const balance = await getTokenBalance(token.address);
-        balances[token.symbol] = balance;
-      }
-
-      setTokenBalances(balances);
-      setIsLoading(false);
-    };
-    const handleStake = async () => {
+  const handleStake = async () => {
     if (!amount || !selectedToken) return;
     const { success } = await stakeTokens(amount, selectedToken.address);
     if (success) {
       setAmount('');
-      await loadBalances();
+      await loadData();
     }
   };
-  useEffect(() => {
-    if (isConnected) {
-      loadBalances();
-    } else {
-      // Never keep the previous account's balances on screen
-      setTokenBalances({});
-      setIsLoading(true);
-    }
-  }, [isConnected]);
 
+  const handleUnstake = async (token: Token) => {
+    const { success } = await unstakeTokens(token.address);
+    if (success) await loadData();
+  };
 
+  const selectedData = selectedToken ? tokenData[selectedToken.address] : undefined;
+  const stakedAssets = tokens.filter((token) => parseFloat(tokenData[token.address]?.staked ?? '0') > 0);
+  const stakedReadFailed = tokens.some((token) => tokenData[token.address]?.staked === null);
 
-  const stakedAssets = [
-    { symbol: 'ETH', amount: 2.5, value: 5625, status: 'Ready', cooldown: 0 },
-    { symbol: 'USDT', amount: 500, value: 500, status: 'Cooldown', cooldown: 12 }, // 12h remaining
-  ];
-
-  const history = [
-    { id: 1, action: 'Staked', token: 'ETH', amount: '2.5 ETH', date: '2h ago', hash: '0x123...abc' },
-    { id: 2, action: 'Unstaked', token: 'USDT', amount: '100 USDT', date: '1 day ago', hash: '0x456...def' },
-    { id: 3, action: 'Claimed', token: 'GB', amount: '50 GB', date: '3 days ago', hash: '0x789...ghi' },
-  ];
-
-  // Calcul valeur USD
-  const usdValue = amount && selectedToken ? (parseFloat(amount) * selectedToken.price).toLocaleString() : '0.00';
+  const formatAmount = (value: string | null | undefined) =>
+    value == null ? '—' : parseFloat(value).toLocaleString('en-US', { maximumFractionDigits: 6 });
+  // "—" when the amount or the price is unknown
+  const formatUsd = (value: string | null | undefined, price: number | null | undefined) =>
+    !value || price == null
+      ? '—'
+      : `$${(parseFloat(value) * price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // --- SKELETON LOADER COMPONENT ---
   const Skeleton = ({ className }: { className: string }) => (
@@ -169,8 +181,7 @@ const Staking = () => {
                               </div>
                               <div className="text-xs text-gray-500">
                                 Balance:{" "}
-                                {tokenBalances[selectedToken?.symbol || ""] ||
-                                  "0.00"}{" "}
+                                {formatAmount(selectedData?.balance)}{" "}
                                 {selectedToken?.symbol}
                               </div>
                             </div>
@@ -203,7 +214,7 @@ const Staking = () => {
                                   {token.symbol}
                                 </span>
                                 <span className="ml-auto text-sm text-gray-400">
-                                  {token.balance} available
+                                  {formatAmount(tokenData[token.address]?.balance)} available
                                 </span>
                               </div>
                             ))}
@@ -228,7 +239,7 @@ const Staking = () => {
                       />
                       <button
                         onClick={() =>
-                          setAmount(selectedToken?.balance.toString() || "0")
+                          setAmount(selectedData?.balance ?? '')
                         }
                         className="absolute right-2 top-1/2 -translate-y-1/2 bg-white border border-gray-200 text-xs font-bold text-primary px-3 py-1.5 rounded-lg hover:bg-gold hover:text-white hover:border-gold transition"
                       >
@@ -236,11 +247,13 @@ const Staking = () => {
                       </button>
                     </div>
                     <div className="text-right text-sm text-gray-400 mt-2 font-mono">
-                      ≈ ${usdValue} USD
+                      ≈ {formatUsd(amount, selectedData?.price)} USD
                     </div>
                   </div>
 
-                  {/* 3. INFO BOX */}
+                  {/* 3. INFO BOX
+                      TODO: none of these three values exists in TokenFarm.sol, nor does the cooldown below.
+                      Kept as is until the team decides, see STAKING_PAGE_FIXES.md */}
                   <div className="bg-blue-50/50 rounded-lg p-4 border border-blue-100 mb-6">
                     <h3 className="text-primary font-bold text-sm mb-3 flex items-center gap-2">
                       <Info className="w-4 h-4 text-gold" /> Staking Info
@@ -348,50 +361,40 @@ const Staking = () => {
                           <th className="pb-4 font-medium pl-2">Token</th>
                           <th className="pb-4 font-medium">Amount</th>
                           <th className="pb-4 font-medium">Value (USD)</th>
-                          <th className="pb-4 font-medium">Status</th>
                           <th className="pb-4 font-medium text-right pr-2">
                             Action
                           </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-50">
-                        {stakedAssets.map((asset, idx) => (
+                        {stakedAssets.map((token) => (
                           <tr
-                            key={idx}
+                            key={token.address}
                             className="group hover:bg-gray-50 transition"
                           >
                             <td className="py-4 pl-2">
                               <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center font-bold text-xs text-gray-600">
-                                  {asset.symbol[0]}
+                                <div className={`w-8 h-8 rounded-full ${token.iconColor} flex items-center justify-center font-bold text-xs text-white`}>
+                                  {token.symbol[0]}
                                 </div>
                                 <span className="font-bold text-primary">
-                                  {asset.symbol}
+                                  {token.symbol}
                                 </span>
                               </div>
                             </td>
-                            <td className="py-4 font-mono">{asset.amount}</td>
+                            <td className="py-4 font-mono">{formatAmount(tokenData[token.address].staked)}</td>
                             <td className="py-4 font-mono text-gray-500">
-                              ${asset.value.toLocaleString()}
-                            </td>
-                            <td className="py-4">
-                              {asset.status === "Ready" ? (
-                                <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 px-2 py-1 rounded text-xs font-bold">
-                                  <Check className="w-3 h-3" /> Ready
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 bg-orange-100 text-orange-700 px-2 py-1 rounded text-xs font-bold">
-                                  <History className="w-3 h-3" />{" "}
-                                  {asset.cooldown}h left
-                                </span>
-                              )}
+                              {formatUsd(tokenData[token.address].staked, tokenData[token.address].price)}
                             </td>
                             <td className="py-4 text-right pr-2">
+                              {/* "All": the contract has no partial unstake */}
                               <button
-                                disabled={asset.status !== "Ready"}
+                                type="button"
+                                onClick={() => handleUnstake(token)}
+                                disabled={loading}
                                 className="text-sm font-bold text-primary border border-gray-200 px-4 py-2 rounded-lg hover:bg-white hover:border-gold hover:text-gold transition disabled:opacity-40 disabled:cursor-not-allowed"
                               >
-                                Unstake
+                                Unstake All
                               </button>
                             </td>
                           </tr>
@@ -399,6 +402,10 @@ const Staking = () => {
                       </tbody>
                     </table>
                   </div>
+                ) : stakedReadFailed ? (
+                  <p role="alert" className="text-sm text-red-600">
+                    Lecture de vos tokens stakés impossible (voir la console).
+                  </p>
                 ) : (
                   // EMPTY STATE
                   <div className="flex-grow flex flex-col items-center justify-center text-center py-10">
@@ -413,89 +420,6 @@ const Staking = () => {
                     </p>
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
-
-          {/* --- SECTION BAS : HISTORY --- */}
-          <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-6 md:p-8">
-            <h2 className="text-xl font-heading font-bold text-primary mb-6 flex items-center gap-2">
-              Staking History
-            </h2>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="bg-gray-50 text-gray-500 text-sm uppercase tracking-wider">
-                    <th className="p-4 rounded-l-lg">Action</th>
-                    <th className="p-4">Token</th>
-                    <th className="p-4">Amount</th>
-                    <th className="p-4">Date</th>
-                    <th className="p-4 rounded-r-lg text-right">Explore</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {isLoading
-                    ? [1, 2, 3].map((i) => (
-                        <tr key={i}>
-                          <td colSpan={5} className="p-4">
-                            <Skeleton className="h-6 w-full" />
-                          </td>
-                        </tr>
-                      ))
-                    : history.map((item) => (
-                        <tr
-                          key={item.id}
-                          className="hover:bg-blue-50/30 transition"
-                        >
-                          <td className="p-4">
-                            <span
-                              className={`px-3 py-1 rounded-full text-xs font-bold ${
-                                item.action === "Staked"
-                                  ? "bg-blue-100 text-blue-700"
-                                  : item.action === "Unstaked"
-                                  ? "bg-orange-100 text-orange-700"
-                                  : "bg-green-100 text-green-700"
-                              }`}
-                            >
-                              {item.action}
-                            </span>
-                          </td>
-                          <td className="p-4 font-bold text-primary">
-                            {item.token}
-                          </td>
-                          <td className="p-4 font-mono text-gray-600">
-                            {item.amount}
-                          </td>
-                          <td className="p-4 text-gray-500 text-sm">
-                            {item.date}
-                          </td>
-                          <td className="p-4 text-right">
-                            <a
-                              href="#"
-                              className="inline-flex items-center text-gold hover:text-gold-hover transition"
-                            >
-                              <ExternalLink className="w-4 h-4" />
-                            </a>
-                          </td>
-                        </tr>
-                      ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Pagination simple */}
-            <div className="flex justify-center mt-6">
-              <div className="flex gap-2">
-                <button className="w-8 h-8 flex items-center justify-center rounded border border-gray-200 text-gray-400 hover:border-gold hover:text-gold transition">
-                  1
-                </button>
-                <button className="w-8 h-8 flex items-center justify-center rounded bg-primary text-white font-bold">
-                  2
-                </button>
-                <button className="w-8 h-8 flex items-center justify-center rounded border border-gray-200 text-gray-400 hover:border-gold hover:text-gold transition">
-                  3
-                </button>
               </div>
             </div>
           </div>

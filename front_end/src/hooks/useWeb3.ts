@@ -146,23 +146,60 @@ export const useWeb3 = () => {
       return { success: true, txHash: tx.hash };
     }, "Transaction refusée dans MetaMask : aucun token n'a été retiré.", 'Échec du retrait (voir la console).');
 
-  const getTokenBalance = async (tokenAddress: string) => {
-  if (!provider || !account) return '0';
+  // --- 3. LECTURES (gratuites) ---
+  // Reads return null when the value is unknown, so the page never shows a fake zero
 
-  try {
-    const signer = provider.getSigner();
-    const tokenContract = new ethers.Contract(tokenAddress, ERC20_ABI, signer);
-    
-    const balance = await tokenContract.balanceOf(account);
-    
-    // Convertir de Wei vers Ether (ex: "1000000000000000000" → "1.0")
-    return ethers.utils.formatEther(balance);
-    
-  } catch (error) {
-    console.error('Erreur lecture balance:', error);
-    return '0';
-  }
-};
+  const readContracts = (tokenAddress: string) => {
+    if (!provider || !account) throw new Error('Wallet not connected');
+    return {
+      user: account,
+      token: new ethers.Contract(tokenAddress, ERC20_ABI, provider),
+      farm: new ethers.Contract(TOKEN_FARM_ADDRESS, TOKEN_FARM_ABI, provider),
+    };
+  };
+
+  const getTokenDecimals = async (tokenAddress: string): Promise<number | null> => {
+    try {
+      return await readContracts(tokenAddress).token.decimals();
+    } catch (error) {
+      console.error('Error getTokenDecimals:', error);
+      return null;
+    }
+  };
+
+  const getTokenBalance = async (tokenAddress: string): Promise<string | null> => {
+    try {
+      const { user, token } = readContracts(tokenAddress);
+      const [balance, decimals] = await Promise.all([token.balanceOf(user), token.decimals()]);
+      return ethers.utils.formatUnits(balance, decimals);
+    } catch (error) {
+      console.error('Error getTokenBalance:', error);
+      return null;
+    }
+  };
+
+  const getStakingBalance = async (tokenAddress: string): Promise<string | null> => {
+    try {
+      const { user, token, farm } = readContracts(tokenAddress);
+      const [staked, decimals] = await Promise.all([farm.stakingBalance(tokenAddress, user), token.decimals()]);
+      return ethers.utils.formatUnits(staked, decimals);
+    } catch (error) {
+      console.error('Error getStakingBalance:', error);
+      return null;
+    }
+  };
+
+  // Price in USD: despite its name, getTokenEthPrice reads the token's USD price feed.
+  // It reverts when the feed is missing or outdated, hence null.
+  const getTokenPrice = async (tokenAddress: string): Promise<number | null> => {
+    try {
+      const [price, decimals] = await readContracts(tokenAddress).farm.getTokenEthPrice(tokenAddress);
+      return parseFloat(ethers.utils.formatUnits(price, decimals));
+    } catch (error) {
+      console.error('Error getTokenPrice:', error);
+      return null;
+    }
+  };
 
 const addAllowedToken = async (tokenAddress: string, priceFeedAddress: string) => {
   if (!provider || !account) return;
@@ -230,7 +267,10 @@ const isAdmin = async () => {
     connectWallet,
     stakeTokens,
     unstakeTokens,
+    getTokenDecimals,
     getTokenBalance,
+    getStakingBalance,
+    getTokenPrice,
     addAllowedToken,
     distributeRewardsToAll,
     isAdmin,
