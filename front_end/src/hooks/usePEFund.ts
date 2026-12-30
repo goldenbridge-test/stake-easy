@@ -1,6 +1,7 @@
 import { BigNumber, ethers } from 'ethers';
 import { useEffect, useState } from 'react';
 import { PEFUND_ABI, PEFUND_ADDRESS } from '../constants/pefund';
+import { WALLET_RPC_URL } from '../constants/rpc';
 import { SEPOLIA_CHAIN_ID } from './useWalletAccount';
 
 const ERC20_ABI = [
@@ -126,7 +127,7 @@ export const usePEFund = () => {
             params: [{
               chainId: '0xaa36a7',
               chainName: 'Sepolia',
-              rpcUrls: ['https://rpc.sepolia.org'],
+              rpcUrls: [WALLET_RPC_URL],
               nativeCurrency: { name: 'SepoliaETH', symbol: 'ETH', decimals: 18 },
               blockExplorerUrls: ['https://sepolia.etherscan.io'],
             }],

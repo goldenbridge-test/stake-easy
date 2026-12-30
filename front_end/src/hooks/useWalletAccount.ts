@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { WALLET_RPC_URL } from '../constants/rpc';
 
 // Shared wallet state for the whole app (navbar button, any page), kept at module level
 // so every component reads the same account without a React Provider in App.tsx.
@@ -72,7 +73,7 @@ const switchToSepolia = async (ethereum: Eip1193Provider) => {
       params: [{
         chainId: SEPOLIA_CHAIN_ID,
         chainName: 'Sepolia',
-        rpcUrls: ['https://rpc.sepolia.org'],
+        rpcUrls: [WALLET_RPC_URL],
         nativeCurrency: { name: 'SepoliaETH', symbol: 'ETH', decimals: 18 },
         blockExplorerUrls: ['https://sepolia.etherscan.io'],
       }],
