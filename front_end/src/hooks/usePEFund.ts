@@ -85,7 +85,7 @@ export const usePEFund = () => {
   useEffect(() => {
     const checkConnection = async () => {
       if (window.ethereum) {
-        const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+        const accounts = await window.ethereum.request<string[]>({ method: 'eth_accounts' });
         if (accounts.length > 0) {
           const web3Provider = new ethers.providers.Web3Provider(window.ethereum);
           setProvider(web3Provider);
@@ -143,7 +143,7 @@ export const usePEFund = () => {
   const connectWallet = async () => {
     clearActionMessage();
     const switched = await switchToSepolia();
-    if (!switched) {
+    if (!switched || !window.ethereum) {
       showMessage('error', "Veuillez vous connecter au réseau Sepolia");
       return false;
     }
