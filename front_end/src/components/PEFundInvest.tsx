@@ -3,9 +3,11 @@ import { ethers } from 'ethers';
 import { useEffect, useRef, useState } from 'react';
 import { PEFUND_ADDRESS } from '../constants/pefund';
 import { ActionMessage, UserLimits, grossWithExitFee, liquidityErrorMessage, usePEFund, validateAmount } from '../hooks/usePEFund';
+import { usePEFundHistory } from '../hooks/usePEFundHistory';
 import { useWalletAccount } from '../hooks/useWalletAccount';
 import Footer from './Footer';
 import Navbar from './Navbar';
+import PEFundHistory from './PEFundHistory';
 
 type Tab = 'deposit' | 'withdraw';
 type WithdrawMode = 'amount' | 'shares';
@@ -35,6 +37,7 @@ const PEFundInvest = () => {
     getUserLimits,
   } = usePEFund();
   const { chainId, isSepolia, connecting, connect: switchToSepolia } = useWalletAccount();
+  const { history, reloadHistory } = usePEFundHistory(account, isSepolia);
   // chainId is null until MetaMask answers: unknown is not the same as wrong
   const wrongNetwork = !!account && chainId !== null && !isSepolia;
 
@@ -190,7 +193,10 @@ const PEFundInvest = () => {
     if (!amount || parseFloat(amount) <= 0) return;
     const success = await depositToFund(amount);
     // Refresh even on failure: the click-time guard may have seen newer on-chain values
-    if (success) setAmount('');
+    if (success) {
+      setAmount('');
+      reloadHistory();
+    }
     await loadData();
   };
 
@@ -199,7 +205,10 @@ const PEFundInvest = () => {
     const success = withdrawMode === 'amount'
       ? await withdrawFromFund(amount)
       : await redeemShares(amount);
-    if (success) setAmount('');
+    if (success) {
+      setAmount('');
+      reloadHistory();
+    }
     await loadData();
   };
 
@@ -324,7 +333,10 @@ const PEFundInvest = () => {
           {/* Refresh button */}
           <div className="flex justify-end mb-4">
             <button
-              onClick={loadData}
+              onClick={() => {
+                loadData();
+                reloadHistory();
+              }}
               disabled={refreshing || !account || !isSepolia}
               className="flex items-center gap-2 text-sm text-gray-400 hover:text-primary transition disabled:opacity-50"
             >
@@ -580,6 +592,8 @@ const PEFundInvest = () => {
               </div>
             </div>
           )}
+
+          <PEFundHistory history={history} onRetry={reloadHistory} />
 
         </div>
       </main>
