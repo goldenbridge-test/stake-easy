@@ -1,6 +1,6 @@
 import { BigNumber, ethers } from 'ethers';
 import { useEffect, useState } from 'react';
-import { PEFUND_ABI, PEFUND_ADDRESS, PEFUND_DEPLOYMENT_BLOCK } from '../constants/pefund';
+import { PEFUND_ABI, PEFUND_ADDRESS, PEFUND_FIRST_DEPOSIT_BLOCK } from '../constants/pefund';
 import { HISTORY_RPC_MAX_BLOCKS, HISTORY_RPC_URL } from '../constants/rpc';
 import { loadHistoryCache, saveHistoryCache } from './pefundHistoryCache';
 import { SEPOLIA_CHAIN_ID } from './useWalletAccount';
@@ -23,7 +23,7 @@ export type FundOperation = {
 
 export type FundTokens = { asset: string; assetDecimals: number; shareDecimals: number; symbol: string };
 
-// complete: read back to the deployment; limited: unknown deployment block, recent blocks only;
+// complete: read back to the fund's first deposit; limited: that block is unknown, recent blocks only;
 // partial: an RPC refused the older blocks; stale: no new block could be read, only the operations
 // saved by an earlier visit are shown; failed: nothing could be read
 export type FundHistoryStatus = 'loading' | 'complete' | 'limited' | 'partial' | 'stale' | 'failed';
@@ -160,7 +160,7 @@ const completeOperation = async (operation: FundOperation, account: string, asse
   return completed;
 };
 
-// Reads from the latest block back to the deployment, and reports progress along the way
+// Reads from the latest block back to the fund's first deposit, and reports progress along the way
 const readHistory = async (account: string, isCancelled: () => boolean, onUpdate: (history: FundHistory) => void) => {
   const archive = new ethers.providers.StaticJsonRpcProvider(HISTORY_RPC_URL, parseInt(SEPOLIA_CHAIN_ID, 16));
   const wallet = window.ethereum ? new ethers.providers.Web3Provider(window.ethereum) : archive;
@@ -186,7 +186,7 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
   }
 
   const recentFloor = Math.max(0, latestBlock - RECENT_BLOCKS + 1);
-  const startBlock = PEFUND_DEPLOYMENT_BLOCK ?? recentFloor;
+  const startBlock = PEFUND_FIRST_DEPOSIT_BLOCK ?? recentFloor;
   let operations: FundOperation[] = [];
   let oldestRead = latestBlock + 1;
   let cacheMerged = false;
@@ -206,7 +206,8 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
       if (isCancelled()) return;
       operations = operations.map((op) => completed.find(({ id }) => id === op.id) ?? op);
     }
-    const fromBlock = oldestRead;
+    // Caches saved by an earlier version go back to the deployment: the period still starts at the first deposit
+    const fromBlock = Math.max(oldestRead, PEFUND_FIRST_DEPOSIT_BLOCK ?? 0);
     // A reading that has not reached the saved period yet must not replace it
     const toBlock = Math.max(latestBlock - REORG_MARGIN, cached?.toBlock ?? 0);
     if ((!cached || cacheMerged) && fromBlock <= toBlock) {
@@ -285,7 +286,7 @@ const readHistory = async (account: string, isCancelled: () => boolean, onUpdate
   } else if (oldestRead > startBlock) {
     await update('partial');
   } else {
-    await update(PEFUND_DEPLOYMENT_BLOCK === null ? 'limited' : 'complete');
+    await update(PEFUND_FIRST_DEPOSIT_BLOCK === null ? 'limited' : 'complete');
   }
 };
 

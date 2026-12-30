@@ -17,7 +17,7 @@ const describePeriod = ({ status, operations, fromBlock, since }: FundHistory): 
 
   const start = since ? `le ${formatDate(since)}` : `le bloc ${fromBlock.toLocaleString('fr-FR')}`;
   const found = operations.length === 0 ? 'Aucune opération' : 'Opérations';
-  if (status === 'complete') return `${found} depuis la création du fonds, ${start}.`;
+  if (status === 'complete') return `${found} depuis le premier dépôt dans le fonds, ${start}.`;
   if (status === 'loading') return `${found} depuis ${start}. Lecture en cours…`;
   if (status === 'partial') return `${found} depuis ${start}. Les opérations plus anciennes n'ont pas pu être lues.`;
   return `${found} depuis ${start}. Les opérations plus anciennes ne sont pas affichées.`;
