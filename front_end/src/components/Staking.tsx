@@ -7,6 +7,7 @@ import {
 import Navbar from './Navbar';
 import Footer from './Footer';
 import { useWeb3 } from '../hooks/useWeb3';
+import { useWalletAccount } from '../hooks/useWalletAccount';
 
 // Types pour nos données
 type Token = {
@@ -23,7 +24,21 @@ const Staking = () => {
   const [selectedToken, setSelectedToken] = useState<Token | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isCooldownChecked, setIsCooldownChecked] = useState(false);
-  const { connectWallet, stakeTokens, getTokenBalance, account, isConnected } = useWeb3();
+  const { connectWallet, stakeTokens, getTokenBalance, account } = useWeb3();
+  // Shared connection (same as the navbar button)
+  const { account: walletAccount, isSepolia, connect } = useWalletAccount();
+  const isWalletReady = !!walletAccount && isSepolia;
+  // Connected only when useWeb3 holds the same account as the navbar, on Sepolia
+  const isConnected = isWalletReady && account?.toLowerCase() === walletAccount.toLowerCase();
+
+  // useWeb3 keeps its own provider, needed to stake: link it whenever the shared wallet is ready.
+  // MetaMask does not open here, the site is already authorised.
+  useEffect(() => {
+    if (isWalletReady) connectWallet();
+  }, [walletAccount, isSepolia]);
+
+  // If the wallet is ready but the link above failed, the click retries it
+  const handleConnect = () => (isWalletReady ? connectWallet() : connect());
 
 
     // NOUVEAU : State pour stocker les balances réelles
@@ -55,6 +70,10 @@ const Staking = () => {
   useEffect(() => {
     if (isConnected) {
       loadBalances();
+    } else {
+      // Never keep the previous account's balances on screen
+      setTokenBalances({});
+      setIsLoading(true);
     }
   }, [isConnected]);
 
@@ -255,7 +274,7 @@ const Staking = () => {
                   {!isConnected ? (
                     // CAS 1 : Pas connecté -> Bouton Bleu pour connecter
                     <button
-                      onClick={connectWallet}
+                      onClick={handleConnect}
                       className="w-full bg-primary hover:bg-blue-900 text-white font-heading font-bold py-4 rounded-xl shadow-lg transition flex items-center justify-center gap-2"
                     >
                       Connect Wallet to Stake
