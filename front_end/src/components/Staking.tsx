@@ -3,11 +3,11 @@ import { ethers } from 'ethers';
 import { SUPPORTED_TOKENS } from "../constants/tokens";
 import { 
   AlertTriangle, Wallet, Info, Check, ChevronDown, Coins, 
-  ExternalLink, X
+  ExternalLink, History, X
 } from 'lucide-react';
 import Navbar from './Navbar';
 import Footer from './Footer';
-import { StakingHistory, useWeb3 } from '../hooks/useWeb3';
+import { StakingHistory, formatRemaining, useWeb3 } from '../hooks/useWeb3';
 import { validateAmount } from '../hooks/usePEFund';
 import { useWalletAccount } from '../hooks/useWalletAccount';
 
@@ -20,6 +20,13 @@ type TokenData = {
   staked: string | null;  // in the TokenFarm
   price: number | null;   // USD
 };
+
+// Seconds left at the time of the read. readAt comes from performance.now(), which only measures
+// elapsed time: changing the computer's clock does not shorten the cooldown.
+type Cooldown = { remaining: number; readAt: number };
+
+const remainingNow = ({ remaining, readAt }: Cooldown) =>
+  Math.max(0, remaining - (performance.now() - readAt) / 1000);
 
 const MESSAGE_STYLES = {
   success: 'bg-green-50 border-green-200 text-green-700',
@@ -45,6 +52,7 @@ const Staking = () => {
     getStakingBalance,
     getTokenPrice,
     getStakingEvents,
+    getUnstakeCooldown,
   } = useWeb3();
   // Shared connection (same as the navbar button)
   const { account: walletAccount, chainId, isSepolia, connecting, connect } = useWalletAccount();
@@ -80,6 +88,9 @@ const Staking = () => {
   const isLoading = isConnected && !dataLoaded;
   // undefined = loading, null = failed read. Loaded apart from the balances because it is slower
   const [history, setHistory] = useState<StakingHistory | null | undefined>(undefined);
+  // By token address: undefined = loading, null = failed read. Unstake is only allowed on a read "0 left"
+  const [cooldowns, setCooldowns] = useState<Record<string, Cooldown | null>>({});
+  const cooldownRequest = useRef(0);
   const currentAccount = useRef<string | null>(null);
 
   const loadData = async () => {
@@ -106,11 +117,36 @@ const Staking = () => {
     if (currentAccount.current === account) setHistory(result);
   };
 
+  const loadCooldowns = async () => {
+    // Only the latest request counts: an older answer could miss a stake made since
+    const request = ++cooldownRequest.current;
+    setCooldowns({});
+    if (!isConnected) return;
+    const entries = await Promise.all(tokens.map(async ({ address }) => {
+      const remaining = await getUnstakeCooldown(address);
+      return [address, remaining === null ? null : { remaining, readAt: performance.now() }] as const;
+    }));
+    if (cooldownRequest.current === request) setCooldowns(Object.fromEntries(entries));
+  };
+
+  // Refresh the displayed time; at zero, ask the blockchain again instead of unlocking by ourselves
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const running = Object.values(cooldowns).filter((c): c is Cooldown => !!c && c.remaining > 0);
+    if (running.length === 0) return;
+    const timer = setInterval(() => {
+      if (running.some((c) => remainingNow(c) === 0)) loadCooldowns();
+      else setTick((tick) => tick + 1);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [cooldowns]);
+
   // Also the "Réessayer" buttons shown after a failed read
   const refresh = () => {
     setDataLoaded(false);
     loadData();
     loadHistory();
+    loadCooldowns();
   };
 
   useEffect(() => {
@@ -126,6 +162,7 @@ const Staking = () => {
     const { success } = await stakeTokens(amount, selectedToken.address);
     if (success) {
       setAmount('');
+      loadCooldowns();
       loadHistory();
       await loadData();
     }
@@ -133,6 +170,7 @@ const Staking = () => {
 
   const handleUnstake = async (token: Token) => {
     const { success } = await unstakeTokens(token.address);
+    loadCooldowns();
     if (success) {
       loadHistory();
       await loadData();
@@ -154,6 +192,29 @@ const Staking = () => {
     return null;
   };
   const amountError = getAmountError();
+
+  const renderStatus = (cooldown: Cooldown | null | undefined) => {
+    if (cooldown === undefined) return <span className="text-gray-400">…</span>;
+    if (cooldown === null) {
+      return (
+        <span role="alert" className="text-xs text-red-600">
+          Délai non vérifié : retrait bloqué.{" "}
+          <button type="button" onClick={loadCooldowns} className="font-bold underline">
+            Réessayer
+          </button>
+        </span>
+      );
+    }
+    return cooldown.remaining === 0 ? (
+      <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 px-2 py-1 rounded text-xs font-bold">
+        <Check className="w-3 h-3" /> Ready
+      </span>
+    ) : (
+      <span className="inline-flex items-center gap-1 bg-orange-100 text-orange-700 px-2 py-1 rounded text-xs font-bold whitespace-nowrap">
+        <History className="w-3 h-3" /> {formatRemaining(Math.max(1, remainingNow(cooldown)))} left
+      </span>
+    );
+  };
 
   const formatAmount = (value: string | null | undefined) =>
     value == null ? '—' : parseFloat(value).toLocaleString('en-US', { maximumFractionDigits: 6 });
@@ -322,8 +383,9 @@ const Staking = () => {
                   </div>
 
                   {/* 3. INFO BOX
-                      TODO: none of these three values exists in TokenFarm.sol, nor does the cooldown below.
-                      Kept as is until the team decides, see STAKING_PAGE_FIXES.md */}
+                      Values requested by Hospice. None of them exists in TokenFarm.sol: the cooldown is
+                      enforced by this page only, the minimum and the APY are just displayed.
+                      See STAKING_PAGE_FIXES.md */}
                   <div className="bg-blue-50/50 rounded-lg p-4 border border-blue-100 mb-6">
                     <h3 className="text-primary font-bold text-sm mb-3 flex items-center gap-2">
                       <Info className="w-4 h-4 text-gold" /> Staking Info
@@ -436,6 +498,7 @@ const Staking = () => {
                           <th className="pb-4 font-medium pl-2">Token</th>
                           <th className="pb-4 font-medium">Amount</th>
                           <th className="pb-4 font-medium">Value (USD)</th>
+                          <th className="pb-4 font-medium">Status</th>
                           <th className="pb-4 font-medium text-right pr-2">
                             Action
                           </th>
@@ -461,13 +524,14 @@ const Staking = () => {
                             <td className="py-4 font-mono text-gray-500">
                               {formatUsd(tokenData[token.address].staked, tokenData[token.address].price)}
                             </td>
+                            <td className="py-4">{renderStatus(cooldowns[token.address])}</td>
                             <td className="py-4 text-right pr-2">
                               {/* "All": the contract has no partial unstake */}
                               <button
                                 type="button"
                                 onClick={() => handleUnstake(token)}
-                                disabled={loading}
-                                className="text-sm font-bold text-primary border border-gray-200 px-4 py-2 rounded-lg hover:bg-white hover:border-gold hover:text-gold transition disabled:opacity-40 disabled:cursor-not-allowed"
+                                disabled={loading || cooldowns[token.address]?.remaining !== 0}
+                                className="whitespace-nowrap text-sm font-bold text-primary border border-gray-200 px-4 py-2 rounded-lg hover:bg-white hover:border-gold hover:text-gold transition disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 Unstake All
                               </button>

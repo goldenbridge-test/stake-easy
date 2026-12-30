@@ -25,6 +25,16 @@ export type StakingEvent = {
 // since = date of the oldest block really read, so the page can say which period it shows
 export type StakingHistory = { events: StakingEvent[]; since: Date };
 
+// Rule requested by Hospice: no unstake during the 24 hours after the last stake.
+// Enforced by this page only: TokenFarm.sol has no such check, see STAKING_PAGE_FIXES.md
+const UNSTAKE_COOLDOWN_SECONDS = 24 * 60 * 60;
+
+// "23h 05min"; rounded up, so the page never announces an unlock too early
+export const formatRemaining = (seconds: number): string => {
+  const minutes = Math.ceil(seconds / 60);
+  return minutes < 60 ? `${minutes}min` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}min`;
+};
+
 // RPC providers limit how many blocks one log request may cover, and some drop old logs.
 // 10 requests of 5,000 blocks: about 7 days on Sepolia (12 s per block) when all of them answer.
 const LOG_CHUNK_SIZE = 5000;
@@ -48,6 +58,8 @@ export const useWeb3 = () => {
   const [actionMessage, setActionMessage] = useState<ActionMessage | null>(null);
   // Blocks a second click before React has re-rendered the disabled button
   const txPending = useRef(false);
+  // Block of the last stake sent from this page, to detect an RPC node that has not seen it yet
+  const lastStakeBlock = useRef(0);
 
   const showMessage = (type: ActionMessage['type'], text: string) => setActionMessage({ type, text });
   const clearActionMessage = () => setActionMessage(null);
@@ -151,7 +163,8 @@ export const useWeb3 = () => {
         await txApprove.wait();
       }
       const txStake = await farmContract.stakeTokens(value, tokenAddress);
-      await txStake.wait();
+      const receipt = await txStake.wait();
+      lastStakeBlock.current = receipt.blockNumber;
 
       showMessage('success', `Staking réussi : ${format(value)}.`);
       return { success: true, txHash: txStake.hash };
@@ -164,6 +177,20 @@ export const useWeb3 = () => {
       const staked: BigNumber = await farmContract.stakingBalance(tokenAddress, user);
       if (staked.isZero()) {
         showMessage('error', "Vous n'avez aucun token à retirer.");
+        return { success: false };
+      }
+      // Read again at click time: a stake may have been made elsewhere since the page was loaded.
+      // No answer means no unstake.
+      let remaining: number;
+      try {
+        remaining = await readUnstakeCooldown(tokenAddress);
+      } catch (error) {
+        console.error('Error reading the unstake cooldown:', error);
+        showMessage('error', 'Impossible de vérifier le délai de 24 h : retrait bloqué. Réessayez.');
+        return { success: false };
+      }
+      if (remaining > 0) {
+        showMessage('error', `Retrait bloqué pendant 24 h après le dernier stake. Temps restant : ${formatRemaining(remaining)}.`);
         return { success: false };
       }
       const tx = await farmContract.unstakeTokens(tokenAddress);
@@ -223,6 +250,46 @@ export const useWeb3 = () => {
       return parseFloat(ethers.utils.formatUnits(price, decimals));
     } catch (error) {
       console.error('Error getTokenPrice:', error);
+      return null;
+    }
+  };
+
+  // Seconds left before the user may unstake, 0 when allowed. Throws when it cannot be established.
+  // Both dates are block timestamps (last TokenStaked event, latest block): the browser clock is never used.
+  const readUnstakeCooldown = async (tokenAddress: string): Promise<number> => {
+    if (!provider) throw new Error('Wallet not connected');
+    const { user, farm } = readContracts(tokenAddress);
+    const latest = await withTimeout(provider.getBlock('latest'));
+    if (latest.number < lastStakeBlock.current) throw new Error('RPC node is behind the last stake');
+    const topics = [
+      farm.interface.getEventTopic('TokenStaked'),
+      ethers.utils.hexZeroPad(user, 32),
+      ethers.utils.hexZeroPad(tokenAddress, 32),
+    ];
+
+    // Walk back until a stake is found or 24 hours are covered. Unlike the history,
+    // a refused request is an error here: a gap could hide the last stake.
+    let toBlock = latest.number;
+    while (toBlock >= 0) {
+      const fromBlock = Math.max(0, toBlock - LOG_CHUNK_SIZE + 1);
+      const logs = await withTimeout(provider.getLogs({ address: TOKEN_FARM_ADDRESS, topics, fromBlock, toBlock }));
+      if (logs.length > 0) {
+        const lastStake = await withTimeout(provider.getBlock(Math.max(...logs.map((log) => log.blockNumber))));
+        return Math.max(0, lastStake.timestamp + UNSTAKE_COOLDOWN_SECONDS - latest.timestamp);
+      }
+      const oldest = await withTimeout(provider.getBlock(fromBlock));
+      if (oldest.timestamp <= latest.timestamp - UNSTAKE_COOLDOWN_SECONDS) return 0;
+      toBlock = fromBlock - 1;
+    }
+    return 0;
+  };
+
+  // Same value for display; null if it could not be read, and the page then stays locked
+  const getUnstakeCooldown = async (tokenAddress: string): Promise<number | null> => {
+    try {
+      return await readUnstakeCooldown(tokenAddress);
+    } catch (error) {
+      console.error('Error getUnstakeCooldown:', error);
       return null;
     }
   };
@@ -346,6 +413,7 @@ const isAdmin = async () => {
     getStakingBalance,
     getTokenPrice,
     getStakingEvents,
+    getUnstakeCooldown,
     addAllowedToken,
     distributeRewardsToAll,
     isAdmin,
